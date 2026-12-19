@@ -1,0 +1,21 @@
+# Python virtual environment and caches
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# Local vector database storage
+qdrant_db/
+
+# Environment variables and secrets
+.env
+.env.local
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
