@@ -42,3 +42,29 @@ ALLOWED_URLS = {
     "https://bimeh.com/contact": "تماس با پشتیبانی شبانه‌روزی (۰۲۱-۴۳۷۲)",
 }
 
+AMNESTY_KEYWORDS = ("بخشودگی", "بخشوده", "بخشش", "دیرکرد", "جریمه", "تمدید", "پارکینگ")
+INJURY_KEYWORDS = ("شکستگی", "مهره", "خسارت جانی", "جرحی", "بیمارستان", "بینی", "دیه", "فوت", "اورژانس")
+SUPPORT_KEYWORDS = ("عکس های که آنلاین", "عکس‌های", "پنل کاربری", "مشاهده کنم", "کد پیگیری", "اپلود")
+
+DIGIT_MAP = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩يك", "01234567890123456789یک")
+
+
+def norm(s: str) -> str:
+    return (s or "").translate(DIGIT_MAP).replace("\u200c", " ")
+
+
+def is_amnesty_topic(comment_text: str) -> bool:
+    t = norm(comment_text)
+    return any(k in t for k in AMNESTY_KEYWORDS)
+
+
+def is_injury_no_crooki_topic(comment_text: str) -> bool:
+    t = norm(comment_text)
+    return any(k in t for k in INJURY_KEYWORDS) and ("کروکی" in t or "ندارم" in t)
+
+
+def is_private_support_topic(comment_text: str) -> bool:
+    t = norm(comment_text)
+    return any(k in t for k in SUPPORT_KEYWORDS)
+
+
