@@ -334,3 +334,161 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
 <div class="toast" id="toast">کد JSON-LD کپی شد!</div>
 
+<script>
+const RAG_RESULTS = __RAG_JSON__;
+const AUDIT = __AUDIT_JSON__;
+
+function esc(s) {
+  return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 1800);
+}
+
+function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(() => showToast("کد JSON-LD کپی شد!")).catch(() => fallbackCopy(text));
+  } else {
+    fallbackCopy(text);
+  }
+}
+
+function fallbackCopy(text) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand("copy");
+  document.body.removeChild(ta);
+  showToast("کد JSON-LD کپی شد!");
+}
+
+// Header & KPIs
+const modelName = RAG_RESULTS[0]?.model || "-";
+const avgLat = RAG_RESULTS.length ? (RAG_RESULTS.reduce((a,b) => a + (b.latency_sec || 0), 0) / RAG_RESULTS.length).toFixed(1) : "0";
+const escCount = RAG_RESULTS.filter(r => r.output?.needs_human_escalation).length;
+const cleanCount = RAG_RESULTS.filter(r => !r.validation_warnings || r.validation_warnings.length === 0).length;
+
+document.getElementById("header-badges").innerHTML =
+  `<span class="pill pill-blue">مدل بومی: ${esc(modelName)}</span>` +
+  `<span class="pill pill-green">تاریخ مبنا: ۱۴۰۵/۰۹/۲۸</span>`;
+
+document.getElementById("kpis").innerHTML = `
+  <div class="kpi"><div class="val">${AUDIT.total_articles_scanned}</div><div class="lbl">مقاله اسکن‌شده از bimeh.com/mag (${AUDIT.branch_directory_articles} صفحه دایرکتوری شعب)</div></div>
+  <div class="kpi"><div class="val">${AUDIT.findings_count}</div><div class="lbl">تناقض و خطای واقعی شناسایی‌شده روی سایت لایو</div></div>
+  <div class="kpi"><div class="val">${cleanCount} / ${RAG_RESULTS.length}</div><div class="lbl">خروجی بدون هشدار گاردریل (ضدتوهم / SEO)</div></div>
+  <div class="kpi"><div class="val">${avgLat}s</div><div class="lbl">میانگین زمان پاسخ (${escCount} مورد ارجاع هوشمند به انسانی)</div></div>
+`;
+
+// Tabs
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById(btn.dataset.tab).classList.add("active");
+  });
+});
+
+// Render Tab 1: RAG Results
+const statusLabels = {
+  time_sensitive_active_offer: ["طرح فعال زمان‌دار", "pill-amber"],
+  current_1405: ["معتبر ۱۴۰۵", "pill-green"],
+  mixed_with_historical: ["ترکیبی با سابقه قدیمی", "pill-amber"],
+  needs_human_followup: ["نیاز به بررسی انسانی", "pill-red"],
+};
+
+const ragContainer = document.getElementById("tab-rag");
+RAG_RESULTS.forEach((r, idx) => {
+  const o = r.output || {};
+  const [stText, stCls] = statusLabels[o.temporal_status] || [o.temporal_status || "-", "pill-blue"];
+  const escBadge = o.needs_human_escalation
+    ? `<span class="pill pill-red">ارجاع به کارشناس</span>`
+    : `<span class="pill pill-green">پاسخ خودکار</span>`;
+  const confBadge = `<span class="pill pill-blue">اطمینان: ${esc(o.confidence)}</span>`;
+  const latBadge = `<span class="pill pill-blue">${esc(r.latency_sec)}s</span>`;
+
+  const srcLinks = (r.sources || []).map(s =>
+    `<a href="${esc(s.url)}" target="_blank">[${esc(s.post_id)}] ${esc(s.title)} (${esc(s.modified_jalali)})</a>`
+  ).join(" • ");
+
+  const jsonLdStr = JSON.stringify(r.json_ld_faq, null, 2);
+
+  const card = document.createElement("div");
+  card.className = "card";
+  card.innerHTML = `
+    <div class="card-head">
+      <div>
+        <strong>#${idx + 1} — کامنت واقعی ${esc(r.comment_id)}</strong>
+        <div class="small-muted">ثبت‌شده در ${esc(r.comment_date_jalali)} زیر مقاله: <a href="${esc(r.comment_article_url)}" target="_blank" style="color:#7dd3fc">${esc(r.comment_article_title)}</a></div>
+      </div>
+      <div><span class="pill ${stCls}">${esc(stText)}</span>${escBadge}${confBadge}${latBadge}</div>
+    </div>
+    <div class="grid-2">
+      <div class="box">
+        <h4>کامنت خام کاربر در bimeh.com/mag</h4>
+        <p>${esc(r.comment_text)}</p>
+      </div>
+      <div class="box">
+        <h4>خروجی هوش مصنوعی (مناسب کاربر و AI Overviews)</h4>
+        <div class="faq-q">سؤال استاندارد FAQ: ${esc(o.faq_question_fa)}</div>
+        <p>${esc(o.answer_fa)}</p>
+        <div class="meta-line"><strong>یادداشت زمانی:</strong> ${esc(o.effective_date_note_fa)}</div>
+        <a class="cta-link" href="${esc(o.recommended_checkout_url)}" target="_blank">${esc(o.recommended_cta_label_fa)}</a>
+        <div class="meta-line"><strong>منابع استنادشده:</strong> ${srcLinks || "—"}</div>
+      </div>
+    </div>
+    ${o.data_quality_warning_fa ? `<div class="audit-alert"><strong>هشدار ممیزی محتوا:</strong> ${esc(o.data_quality_warning_fa)}</div>` : ""}
+    ${(r.validation_warnings && r.validation_warnings.length) ? `<div class="warn-alert"><strong>هشدارهای باقیمانده گاردریل:</strong> ${r.validation_warnings.map(esc).join(" | ")}</div>` : ""}
+    <details>
+      <summary>مشاهده و کپی کد آماده JSON-LD (Schema.org FAQPage)</summary>
+      <div class="code-bar">
+        <span>آماده تزریق در <code>&lt;script type="application/ld+json"&gt;</code> (قابل تست در Schema Validator)</span>
+        <button class="copy-btn" data-copy-idx="${idx}">کپی JSON-LD</button>
+      </div>
+      <pre>${esc(jsonLdStr)}</pre>
+    </details>
+  `;
+  ragContainer.appendChild(card);
+});
+
+document.querySelectorAll("button.copy-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const idx = Number(btn.dataset.copyIdx);
+    copyText(JSON.stringify(RAG_RESULTS[idx].json_ld_faq, null, 2));
+  });
+});
+
+// Render Tab 2: Content Audit
+const sevMap = { critical: ["بحرانی", "pill-red"], high: ["مهم", "pill-amber"], medium: ["متوسط", "pill-blue"] };
+const rows = AUDIT.findings.map(f => {
+  const [lbl, cls] = sevMap[f.severity] || [f.severity, "pill-blue"];
+  return `<tr>
+    <td><span class="pill ${cls}">${esc(lbl)}</span></td>
+    <td><strong>${esc(f.category)}</strong></td>
+    <td><a href="${esc(f.url)}" target="_blank" style="color:#7dd3fc; text-decoration:none">${esc(f.post_id)}</a></td>
+    <td>${esc(f.title)}</td>
+    <td>${esc(f.detail)}</td>
+  </tr>`;
+}).join("");
+
+document.getElementById("tab-audit").innerHTML = `
+  <div class="card">
+    <h3 style="margin-top:0">یافته‌های واقعی ممیزی خودکار روی ${AUDIT.total_articles_scanned} مقاله عمومی bimeh.com/mag</h3>
+    <p class="small-muted">از مجموع ${AUDIT.total_articles_scanned} مقاله، <strong>${AUDIT.branch_directory_articles} مقاله</strong> صرفاً دایرکتوری شعب/مراکز خسارت است که در ایندکس‌گذاری RAG فیلتر شد تا پاسخ‌های قانونی آلوده نشوند.</p>
+    <table>
+      <thead><tr><th>شدت</th><th>دسته خطا</th><th>شناسه پست</th><th>عنوان مقاله</th><th>شرح دقیق تناقض</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </div>
+`;
+</script>
+</body>
+</html>
+"""
+
+
