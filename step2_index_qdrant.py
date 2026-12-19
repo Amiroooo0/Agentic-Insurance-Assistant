@@ -97,3 +97,80 @@ def clean_and_chunk(content: str, max_chars: int = 850, overlap_lines: int = 2) 
         chunks.append("\n".join(buf))
     return chunks
 
+def main():
+    with open(INPUT_FILE, "r", encoding="utf-8") as f:
+        articles = json.load(f)
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    print(f"Loaded {len(articles)} articles from {INPUT_FILE} | Device: {device} | Model: {EMBED_MODEL}")
+
+    model = SentenceTransformer(EMBED_MODEL, device=device)
+    dim = model.get_sentence_embedding_dimension()
+
+    points_meta = []
+    passages = []
+
+    for art in articles:
+        art_id = art["id"]
+        title = art["title"]
+        author = art.get("author", "unknown")
+        url = art["url"]
+        mod_iso = art.get("modified", art.get("date", ""))
+        pub_jalali = gregorian_to_jalali(art.get("date", ""))
+        mod_jalali = gregorian_to_jalali(mod_iso)
+        content_type = classify_article(title, url)
+        eff_year = detect_effective_year(title, art.get("content", ""), mod_jalali)
+        expires = detect_expiry_jalali(title, art.get("content", ""))
+        checkout_url, cta_label = map_checkout_cta(title, url)
+
+        chunks = clean_and_chunk(art.get("content", ""))
+        for c_idx, body in enumerate(chunks):
+            if len(body) < 60:
+                continue
+            has_stale = bool(re.search(r"\b(1402|1403|1404)\b", norm(body)))
+            header = f"[{title} | نویسنده: {author} | بروزرسانی: {mod_jalali} | اعتبار: {eff_year}]"
+            full_text = f"{header}\n{body}"
+            passages.append("passage: " + full_text)
+            points_meta.append({
+                "post_id": art_id,
+                "chunk_index": c_idx,
+                "title": title,
+                "author": author,
+                "url": url,
+                "publish_jalali": pub_jalali,
+                "modified_iso": mod_iso,
+                "modified_jalali": mod_jalali,
+                "effective_year": eff_year,
+                "expires_jalali": expires,
+                "content_type": content_type,
+                "has_stale_year_ref": has_stale,
+                "checkout_url": checkout_url,
+                "cta_label": cta_label,
+                "text": body,
+            })
+
+    print(f"Prepared {len(points_meta)} chunks. Encoding embeddings...")
+    vectors = model.encode(passages, batch_size=8, show_progress_bar=True, normalize_embeddings=True)
+
+    client = QdrantClient(url=QDRANT_URL) if QDRANT_URL else QdrantClient(path="./qdrant_db")
+    if client.collection_exists(COLLECTION_NAME):
+        client.delete_collection(COLLECTION_NAME)
+    client.create_collection(
+        collection_name=COLLECTION_NAME,
+        vectors_config=VectorParams(size=dim, distance=Distance.COSINE),
+    )
+
+    points = [
+        PointStruct(id=i + 1, vector=vectors[i].tolist(), payload=points_meta[i])
+        for i in range(len(points_meta))
+    ]
+    for start in range(0, len(points), 128):
+        client.upsert(collection_name=COLLECTION_NAME, points=points[start:start + 128])
+
+    by_type = {}
+    for m in points_meta:
+        by_type[m["content_type"]] = by_type.get(m["content_type"], 0) + 1
+    print(f"\nIndexed {len(points)} chunks into '{COLLECTION_NAME}'. Breakdown: {by_type}")
+
+    # تست بازیابی زمان‌مند (حذف دایرکتوری شعب)
+    
