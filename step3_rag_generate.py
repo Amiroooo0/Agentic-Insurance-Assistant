@@ -265,3 +265,64 @@ def call_ollama_messages(messages: list[dict]) -> CommentAnswer:
     return CommentAnswer.model_validate_json(extract_json_object(raw))
 
 
+def validate_result(
+    parsed: CommentAnswer,
+    chunks: list[dict],
+    amnesty_flag: bool,
+    injury_flag: bool,
+    support_flag: bool,
+    raw_comment: str,
+) -> tuple[list[str], list[str]]:
+    critical, minor = [], []
+    available_ids = {c["post_id"] for c in chunks}
+
+    if not parsed.used_source_ids:
+        critical.append("empty_used_source_ids: حداقل یک post_id معتبر از منابع بازیابی‌شده باید درج شود.")
+    bad_ids = [pid for pid in parsed.used_source_ids if pid not in available_ids]
+    if bad_ids:
+        critical.append(f"invalid_used_source_ids: شناسه‌های نامعتبر {bad_ids}")
+
+    q = parsed.faq_question_fa.strip()
+    if ("؟" not in q and "?" not in q) or q.startswith("سلام") or len(q) > 155 or q[:35] == raw_comment.strip()[:35]:
+        critical.append("bad_faq_question: faq_question_fa باید یک سؤال کوتاه، بازنویسی‌شده و بدون سلام با علامت ؟ باشد.")
+
+    ans_n = norm(parsed.answer_fa)
+    note_n = norm(parsed.effective_date_note_fa)
+
+    if re.search(r"سند\s*[0-9]+", ans_n):
+        critical.append("prompt_leak_doc_label: عبارت «سند 1/2» را از answer_fa حذف کن.")
+
+    if ("بخشودگی بیمه بدنه" in ans_n) or ("بخشودگی بیمه بدنه" in note_n):
+        critical.append("hallucination_body_amnesty: بیمه بدنه جریمه دیرکرد و بخشودگی ندارد! این جمله را کاملاً حذف کن.")
+
+    if not amnesty_flag and ("بخشودگی" in ans_n or "بخشودگی" in note_n):
+        critical.append("amnesty_overtrigger: این سؤال ربطی به طرح بخشودگی دیرکرد ندارد؛ اشاره به بخشودگی را حذف کن.")
+
+    if amnesty_flag and ("12 تا 30 آذر" in ans_n or "30 آذر" in ans_n) and "یک ساله" not in ans_n and "یک‌ساله" not in parsed.answer_fa:
+        minor.append("missing_one_year_condition: در طرح بخشودگی تا ۳۰ آذر شرط خرید بیمه‌نامه یک‌ساله ذکر نشده.")
+
+    if parsed.recommended_cta_label_fa.strip().lower().startswith("http"):
+        critical.append("url_in_cta_label: در recommended_cta_label_fa یک برچسب فارسی کوتاه بنویس، نه URL.")
+
+    if parsed.recommended_checkout_url not in ALLOWED_URLS:
+        minor.append(f"unexpected_checkout_url: {parsed.recommended_checkout_url}")
+
+    if parsed.needs_human_escalation and parsed.confidence == "high":
+        critical.append("confidence_mismatch: وقتی needs_human_escalation=true است confidence نباید high باشد (low یا medium بگذار).")
+
+    if injury_flag and not parsed.needs_human_escalation:
+        critical.append("missing_injury_escalation: پرونده خسارت جانی/شکستگی بدون کروکی نیازمند بررسی انسانی و needs_human_escalation=true است.")
+
+    if injury_flag and ("پوشش مالی" in ans_n and "حوادث راننده" not in ans_n):
+        critical.append("wrong_coverage_metric: کاربر آسیب جانی به راننده مقصر دارد؛ پوشش مالی نامربوط است، از پوشش حوادث راننده (۲.۱ میلیارد تومان در ۱۴۰۵) بگو.")
+
+    if support_flag and ("وجود ندارد" in ans_n and "مقاله" not in ans_n and "مستند" not in ans_n):
+        minor.append("overclaim_missing_feature: به‌جای قاطعیت «وجود ندارد»، بگو در راهنمای عمومی مجله روش آن درج نشده.")
+
+    for stale_num in ("18355", "18,355", "21495", "21,495", "3833", "3,833", "4692", "4,692"):
+        if stale_num in ans_n and "1404" not in ans_n and "قدیم" not in ans_n:
+            critical.append(f"stale_1404_rate_leaked: عدد قدیمی ۱۴۰۴ ({stale_num}) به‌جای نرخ ۱۴۰۵ آمده.")
+
+    return critical, minor
+
+
