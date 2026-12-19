@@ -173,4 +173,25 @@ def main():
     print(f"\nIndexed {len(points)} chunks into '{COLLECTION_NAME}'. Breakdown: {by_type}")
 
     # تست بازیابی زمان‌مند (حذف دایرکتوری شعب)
-    
+    test_queries = [
+        "سقف خسارت بدون کروکی بیمه شخص ثالث در سال ۱۴۰۵ چقدر است؟",
+        "آیا طرح بخشودگی جریمه دیرکرد بیمه ثالث شامل بیمه کوتاه‌مدت می‌شود و تا کی اعتبار دارد؟",
+    ]
+    q_filter = Filter(must_not=[FieldCondition(key="content_type", match=MatchValue(value="branch_directory"))])
+
+    for q in test_queries:
+        q_vec = model.encode("query: " + q, normalize_embeddings=True).tolist()
+        res = client.query_points(
+            collection_name=COLLECTION_NAME,
+            query=q_vec,
+            query_filter=q_filter,
+            limit=3,
+            with_payload=True,
+        )
+        print(f"\n=== TEST QUERY: {q} ===")
+        for h in res.points:
+            p = h.payload
+            print(f"  score={h.score:.3f} | post={p['post_id']} | upd={p['modified_jalali']} | yr={p['effective_year']} | exp={p['expires_jalali']} | stale_ref={p['has_stale_year_ref']} | {p['title']}")
+
+if __name__ == "__main__":
+    main()
