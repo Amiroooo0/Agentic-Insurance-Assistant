@@ -1,0 +1,39 @@
+{
+  "embed_model": "intfloat/multilingual-e5-base",
+  "distributions": {
+    "real_comments_in_domain": {
+      "count": 34,
+      "min": 0.7955,
+      "p10": 0.823,
+      "median": 0.8636,
+      "p90": 0.8935,
+      "max": 0.9171
+    },
+    "hard_negatives_uncovered_insurance": {
+      "count": 10,
+      "min": 0.8342,
+      "p10": 0.8347,
+      "median": 0.8482,
+      "p90": 0.8748,
+      "max": 0.8777
+    },
+    "out_of_domain_non_insurance": {
+      "count": 8,
+      "min": 0.7759,
+      "p10": 0.78,
+      "median": 0.7863,
+      "p90": 0.8206,
+      "max": 0.8328
+    }
+  },
+  "thresholds": {
+    "t_low_hard_abstain": 0.813,
+    "t_high_confident_answer": 0.8682,
+    "memory_min_score": 0.86
+  },
+  "zone_policy": {
+    "zone_a_confident": "score >= 0.8682: پاسخ خودکار با بررسی قوانین نهایی",
+    "zone_b_gray_zone": "0.813 <= score < 0.8682: نیاز به بررسی تطابق کلیدواژه/تأیید تصمیم‌گیرنده؛ در صورت ابهام ارجاع به کارشناس",
+    "zone_c_abstain": "score < 0.813: قطع فوری، رفرنس خالی و ارجاع به کارشناس بدون تماس با LLM"
+  }
+}
