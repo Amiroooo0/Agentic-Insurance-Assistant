@@ -326,3 +326,24 @@ def validate_result(
     return critical, minor
 
 
+def build_json_ld_faq(parsed: CommentAnswer, primary_source: dict) -> dict:
+    cta_line = f"\nلینک مرتبط: {parsed.recommended_checkout_url}" if parsed.recommended_checkout_url else ""
+    source_line = f" (آخرین بروزرسانی مرجع: {primary_source['modified_jalali']})"
+    return {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+            {
+                "@type": "Question",
+                "name": parsed.faq_question_fa,
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": f"{parsed.answer_fa}{source_line}{cta_line}",
+                    "dateModified": TODAY_ISO,
+                    "url": primary_source["url"],
+                },
+            }
+        ],
+    }
+
+
