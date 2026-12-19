@@ -355,7 +355,7 @@ def decide_and_generate(
 
         draft.used_source_ids = [pid for pid in dict.fromkeys(draft.used_source_ids) if pid in available_ids]
         if not draft.used_source_ids and available_ids:
-            draft.used_source_ids = [ev.post_id for ev in evidences if not ev.is_from_verified_memory][:2]
+            draft.used_source_ids = list(dict.fromkeys(ev.post_id for ev in evidences if not ev.is_from_verified_memory and ev.post_id > 0))[:2]
 
         # Enforce non-escalation for well-grounded standard amnesty/rate queries
         if analysis.is_amnesty_relevant and not in_gray_zone:

@@ -124,6 +124,13 @@ def evaluate_final_answer_rules(
     if not analysis.is_amnesty_relevant and ("بخشودگی" in ans_n or "بخشودگی" in note_n):
         critical.append("amnesty_overtrigger: این پرسش درباره بخشودگی دیرکرد نیست؛ اشاره به بخشودگی باید حذف شود.")
 
+    ans_digits = ans_n.replace(",", "").replace("٬", "")
+    if analysis.domain_scope == "car_thirdparty" and ("چهار سیلندر" in ans_n or "4 سیلندر" in ans_n):
+        if ("20539" in ans_digits or "32240" in ans_digits) and "کمتر از" not in ans_n and "بیش از" not in ans_n:
+            critical.append(
+                "misread_4cyl_rate: ارقام ۲۰٬۵۳۹ (کمتر از ۴ سیلندر) و ۳۲٬۲۴۰ (بیش از ۴ سیلندر) را به‌جای نرخ خودروی ۴ سیلندر (پراید ۲۴٬۵۹۵ و سایر ۴ سیلندر ۲۸٬۷۹۴ تومان) ننویس."
+            )
+
     for stale in STALE_1404_NUMBERS:
         if stale in ans_n and "1404" not in ans_n and "قدیم" not in ans_n:
             critical.append(f"stale_1404_rate: نرخ قدیمی سال ۱۴۰۴ ({stale}) وارد پاسخ شده است.")

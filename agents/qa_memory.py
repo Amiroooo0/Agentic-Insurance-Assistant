@@ -56,7 +56,7 @@ def store_memory_record(
     Note: Records default to 'pending_review' unless explicitly promoted to 'verified'
     after passing all deterministic rules.
     """
-    dim = embedder.get_sentence_embedding_dimension()
+    dim = embedder.get_embedding_dimension() if hasattr(embedder, 'get_embedding_dimension') else embedder.get_sentence_embedding_dimension()
     ensure_memory_collection(client, dim)
 
     vec = embedder.encode(f"passage: {record.question_fa}", normalize_embeddings=True).tolist()
