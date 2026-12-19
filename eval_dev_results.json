@@ -1,0 +1,993 @@
+[
+  {
+    "comment_id": 168420,
+    "split": "dev",
+    "comment_article_title": "جریمه دیرکرد بیمه موتور سیکلت ۱۴۰۵ را بشناسید و سه سوته پرداخت کنید",
+    "comment_article_url": "https://bimeh.com/mag/motorcycle-insurance-delay-fines/",
+    "comment_text": "سلام\nمن از زمان بخشودگی جرایم بیمه موتور سیکلت دیر مطلع شدم . آیا احتمال تمدید یا تعیین مهلت دوباره در ایام پیش رو هست ؟",
+    "analysis": {
+      "raw_query": "سلام\nمن از زمان بخشودگی جرایم بیمه موتور سیکلت دیر مطلع شدم . آیا احتمال تمدید یا تعیین مهلت دوباره در ایام پیش رو هست ؟",
+      "normalized_query": "سلام\nمن از زمان بخشودگی جرایم بیمه موتور سیکلت دیر مطلع شدم . آیا احتمال تمدید یا تعیین مهلت دوباره در ایام پیش رو هست ؟",
+      "domain_scope": "motorcycle",
+      "intent": "delay_penalty_amnesty",
+      "sub_queries": [
+        "سلام\nمن از زمان بخشودگی جرایم بیمه موتور سیکلت دیر مطلع شدم . آیا احتمال تمدید یا تعیین مهلت دوباره در ایام پیش رو هست ؟",
+        "جریمه دیرکرد روزانه و سالانه بیمه شخص ثالث موتورسیکلت ۱۴۰۵ و شرایط بخشودگی"
+      ],
+      "target_kernels": [
+        "kernel_motorcycle",
+        "kernel_temporal_offers",
+        "kernel_verified_qa_memory"
+      ],
+      "is_amnesty_relevant": true,
+      "is_injury_or_no_crooki": false,
+      "is_private_panel_support": false,
+      "must_exclude_post_ids": [
+        3343,
+        3522,
+        3955,
+        5207,
+        5316,
+        23453
+      ],
+      "preferred_post_ids": [
+        3781,
+        11609,
+        44374
+      ]
+    },
+    "verdict": {
+      "action": "answer",
+      "selected_post_ids": [
+        3781,
+        44374
+      ],
+      "used_memory_ids": [
+        "motorcycle:delay_penalty_amnesty:960371"
+      ],
+      "confidence": "high",
+      "needs_human_escalation": false,
+      "escalation_reason_fa": null,
+      "rule_report": {
+        "passed": true,
+        "force_escalate": false,
+        "critical_violations": [],
+        "minor_warnings": [],
+        "locked_cta_url": "https://bimeh.com/motorcycle",
+        "locked_cta_label_fa": "استعلام و خرید بیمه شخص ثالث موتورسیکلت"
+      }
+    },
+    "latency_sec": 28.67,
+    "attempts": 1,
+    "model": "gemma3:4b",
+    "output": {
+      "faq_question_fa": "آیا امکان تمدید یا تعیین مهلت دوباره برای بیمه موتور سیکلت در ایام پیش رو وجود دارد؟",
+      "answer_fa": "با توجه به اطلاعیه‌ها، طرح بخشودگی جریمه دیرکرد بیمه شخص ثالث موتور سیکلت از ۱۲ تا ۳۰ آذر ۱۴۰۵ فعال است. برای بهره‌مندی از این بخشودگی، باید بیمه‌نامه یک‌ساله خریداری کنید. حتی اگر چندین سال بیمه موتور تهیه نکرده باشید، خرید بیمه‌نامه یک‌ساله مشمول این طرح خواهد شد. جریمه دیرکرد روزانه برای موتورهای گازی، دنده‌ای تک‌سیلندر و دنده‌ای دو سیلندر و بیشتر به ترتیب ۵٬۱۳۵، ۶٬۲۷۵ و ۶٬۸۹۳ تومان است و برای سه‌چرخ یا سایدکار ۷٬۴۱۳ تومان.",
+      "temporal_status": "time_sensitive_active_offer",
+      "effective_date_note_fa": "طرح بخشودگی ۱۰۰٪ جریمه دیرکرد شخص ثالث از ۱۲ تا ۳۰ آذر ۱۴۰۵ (۲ روز مانده) فقط برای خرید بیمه‌نامه یک‌ساله فعال است؛ سقف جریمه ۳۶۵ روز است و پارکینگ منزل یا خرابی خودرو معافیت نمی‌آورد.",
+      "recommended_cta_label_fa": "استعلام و خرید بیمه شخص ثالث موتورسیکلت",
+      "recommended_checkout_url": "https://bimeh.com/motorcycle",
+      "confidence": "high",
+      "needs_human_escalation": false,
+      "data_quality_warning_fa": "ممیزی خودکار: در مقاله ۴۴۳۷۴ تیتر و جدول بازه بخشودگی را «۱۲ تا ۳۰ آذر ۱۴۰۵» زده‌اند اما یک پاراگراف میانی به‌اشتباه «۱۳ آذر تا ۲ دی» نوشته است.",
+      "used_source_ids": [
+        3781,
+        44374
+      ]
+    },
+    "sources": [
+      {
+        "post_id": 3781,
+        "title": "جریمه دیرکرد بیمه موتور سیکلت ۱۴۰۵ را بشناسید و سه سوته پرداخت کنید",
+        "url": "https://bimeh.com/mag/motorcycle-insurance-delay-fines/",
+        "modified_jalali": "1405/09/14",
+        "effective_year": "1405"
+      },
+      {
+        "post_id": 44374,
+        "title": "جریمه دیرکرد بیمه شخص ثالث صفر شد؛ ۱۹ روز فرصت برای خرید بیمه بدون جریمه",
+        "url": "https://bimeh.com/mag/forgiveness-azar-1405/",
+        "modified_jalali": "1405/09/14",
+        "effective_year": "1405"
+      }
+    ],
+    "json_ld_faq": {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "آیا امکان تمدید یا تعیین مهلت دوباره برای بیمه موتور سیکلت در ایام پیش رو وجود دارد؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "با توجه به اطلاعیه‌ها، طرح بخشودگی جریمه دیرکرد بیمه شخص ثالث موتور سیکلت از ۱۲ تا ۳۰ آذر ۱۴۰۵ فعال است. برای بهره‌مندی از این بخشودگی، باید بیمه‌نامه یک‌ساله خریداری کنید. حتی اگر چندین سال بیمه موتور تهیه نکرده باشید، خرید بیمه‌نامه یک‌ساله مشمول این طرح خواهد شد. جریمه دیرکرد روزانه برای موتورهای گازی، دنده‌ای تک‌سیلندر و دنده‌ای دو سیلندر و بیشتر به ترتیب ۵٬۱۳۵، ۶٬۲۷۵ و ۶٬۸۹۳ تومان است و برای سه‌چرخ یا سایدکار ۷٬۴۱۳ تومان. (آخرین بروزرسانی مرجع: 1405/09/14)\nلینک مرتبط: https://bimeh.com/motorcycle",
+            "dateModified": "2026-12-19",
+            "url": "https://bimeh.com/mag/motorcycle-insurance-delay-fines/"
+          }
+        }
+      ]
+    },
+    "memory_saved": true
+  },
+  {
+    "comment_id": 151557,
+    "split": "dev",
+    "comment_article_title": "جریمه دیرکرد بیمه موتور سیکلت ۱۴۰۵ را بشناسید و سه سوته پرداخت کنید",
+    "comment_article_url": "https://bimeh.com/mag/motorcycle-insurance-delay-fines/",
+    "comment_text": "سلام وقتتون بخیر من موتورم از سال 98 تا الان بیمه نشده جریمه دیرکرد آن چقدر میشه ؟",
+    "analysis": {
+      "raw_query": "سلام وقتتون بخیر من موتورم از سال 98 تا الان بیمه نشده جریمه دیرکرد آن چقدر میشه ؟",
+      "normalized_query": "سلام وقتتون بخیر من موتورم از سال 98 تا الان بیمه نشده جریمه دیرکرد آن چقدر میشه ؟",
+      "domain_scope": "motorcycle",
+      "intent": "delay_penalty_amnesty",
+      "sub_queries": [
+        "سلام وقتتون بخیر من موتورم از سال 98 تا الان بیمه نشده جریمه دیرکرد آن چقدر میشه ؟",
+        "جریمه دیرکرد روزانه و سالانه بیمه شخص ثالث موتورسیکلت ۱۴۰۵ و شرایط بخشودگی"
+      ],
+      "target_kernels": [
+        "kernel_motorcycle",
+        "kernel_temporal_offers",
+        "kernel_verified_qa_memory"
+      ],
+      "is_amnesty_relevant": true,
+      "is_injury_or_no_crooki": false,
+      "is_private_panel_support": false,
+      "must_exclude_post_ids": [
+        3343,
+        3522,
+        3955,
+        5207,
+        5316,
+        23453
+      ],
+      "preferred_post_ids": [
+        3781,
+        11609,
+        44374
+      ]
+    },
+    "verdict": {
+      "action": "escalate_no_evidence",
+      "selected_post_ids": [],
+      "used_memory_ids": [],
+      "confidence": "low",
+      "needs_human_escalation": true,
+      "escalation_reason_fa": "ایجنت تصمیم‌گیرنده تشخیص داد شواهد بازیابی‌شده برای پاسخ قطعی کافی نیست.",
+      "rule_report": {
+        "passed": true,
+        "force_escalate": true,
+        "critical_violations": [],
+        "minor_warnings": [],
+        "locked_cta_url": "https://bimeh.com/contact",
+        "locked_cta_label_fa": "تماس با پشتیبانی شبانه‌روزی (۰۲۱-۴۳۷۲)"
+      }
+    },
+    "latency_sec": 26.81,
+    "attempts": 0,
+    "model": "gemma3:4b",
+    "output": {
+      "faq_question_fa": "چگونه می‌توانم درباره این پرسش بیمه‌ای مشاوره تخصصی دریافت کنم؟",
+      "answer_fa": "در مقالات عمومی مجله بیمه‌دات‌کام مستند قطعی با تطابق کافی برای پاسخ دقیق به این پرسش یافت نشد. برای دریافت راهنمایی دقیق و بدون خطا، لطفاً با پشتیبانی شبانه‌روزی بیمه‌دات‌کام به شماره ۰۲۱-۴۳۷۲ تماس بگیرید.",
+      "temporal_status": "needs_human_followup",
+      "effective_date_note_fa": "بررسی‌شده در تاریخ 1405/09/28؛ این مورد نیازمند پیگیری مستقیم کارشناس است.",
+      "recommended_cta_label_fa": "تماس با پشتیبانی شبانه‌روزی (۰۲۱-۴۳۷۲)",
+      "recommended_checkout_url": "https://bimeh.com/contact",
+      "confidence": "low",
+      "needs_human_escalation": true,
+      "data_quality_warning_fa": "ممیزی خودکار: در مقاله ۴۴۳۷۴ تیتر و جدول بازه بخشودگی را «۱۲ تا ۳۰ آذر ۱۴۰۵» زده‌اند اما یک پاراگراف میانی به‌اشتباه «۱۳ آذر تا ۲ دی» نوشته است.",
+      "used_source_ids": []
+    },
+    "sources": [],
+    "json_ld_faq": {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "چگونه می‌توانم درباره این پرسش بیمه‌ای مشاوره تخصصی دریافت کنم؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "در مقالات عمومی مجله بیمه‌دات‌کام مستند قطعی با تطابق کافی برای پاسخ دقیق به این پرسش یافت نشد. برای دریافت راهنمایی دقیق و بدون خطا، لطفاً با پشتیبانی شبانه‌روزی بیمه‌دات‌کام به شماره ۰۲۱-۴۳۷۲ تماس بگیرید.\nلینک مرتبط: https://bimeh.com/contact",
+            "dateModified": "2026-12-19",
+            "url": "https://bimeh.com/mag/"
+          }
+        }
+      ]
+    },
+    "memory_saved": false
+  },
+  {
+    "comment_id": 167707,
+    "split": "dev",
+    "comment_article_title": "جریمه دیرکرد بیمه شخص ثالث ماشین چگونه محاسبه می‌شود؟ (1405)",
+    "comment_article_url": "https://bimeh.com/mag/delay-penalty-of-third-party-insurance-extension/",
+    "comment_text": "سلام عرض ادب خسته نباشین میخاستم ببینم ماشینم خراب شده بود داخل پارکینگ خونمون بعد دو نیم سال دوباره درستش کردم و فهمیدم که 2سال بیمه اش تمام شده الان چطوری میشه جریمه چطوری محاسبه میشه و باید چه کاری انجام بدم ممنون میشم جواب بدید لطف میکنید",
+    "analysis": {
+      "raw_query": "سلام عرض ادب خسته نباشین میخاستم ببینم ماشینم خراب شده بود داخل پارکینگ خونمون بعد دو نیم سال دوباره درستش کردم و فهمیدم که 2سال بیمه اش تمام شده الان چطوری میشه جریمه چطوری محاسبه میشه و باید چه کاری انجام بدم ممنون میشم جواب بدید لطف میکنید",
+      "normalized_query": "سلام عرض ادب خسته نباشین میخاستم ببینم ماشینم خراب شده بود داخل پارکینگ خونمون بعد دو نیم سال دوباره درستش کردم و فهمیدم که 2سال بیمه اش تمام شده الان چطوری میشه جریمه چطوری محاسبه میشه و باید چه کاری انجام بدم ممنون میشم جواب بدید لطف میکنید",
+      "domain_scope": "car_thirdparty",
+      "intent": "delay_penalty_amnesty",
+      "sub_queries": [
+        "سلام عرض ادب خسته نباشین میخاستم ببینم ماشینم خراب شده بود داخل پارکینگ خونمون بعد دو نیم سال دوباره درستش کردم و فهمیدم که 2سال بیمه اش تمام شده الان چطوری میشه جریمه چطوری محاسبه میشه و باید چه کاری انجام بدم ممنون میشم جواب بدید لطف میکنید",
+        "نحوه محاسبه جریمه دیرکرد بیمه شخص ثالث خودرو ۱۴۰۵ سقف ۳۶۵ روز و بخشودگی"
+      ],
+      "target_kernels": [
+        "kernel_car_thirdparty",
+        "kernel_temporal_offers",
+        "kernel_verified_qa_memory"
+      ],
+      "is_amnesty_relevant": true,
+      "is_injury_or_no_crooki": false,
+      "is_private_panel_support": false,
+      "must_exclude_post_ids": [
+        3522,
+        3781,
+        5316,
+        11609,
+        23453,
+        24443,
+        28369,
+        38144,
+        38174
+      ],
+      "preferred_post_ids": [
+        3955,
+        44374,
+        3925,
+        37255,
+        11629
+      ]
+    },
+    "verdict": {
+      "action": "answer",
+      "selected_post_ids": [
+        3955,
+        44374
+      ],
+      "used_memory_ids": [
+        "car_thirdparty:delay_penalty_amnesty:419570"
+      ],
+      "confidence": "high",
+      "needs_human_escalation": false,
+      "escalation_reason_fa": null,
+      "rule_report": {
+        "passed": true,
+        "force_escalate": false,
+        "critical_violations": [],
+        "minor_warnings": [],
+        "locked_cta_url": "https://bimeh.com/thirdparty",
+        "locked_cta_label_fa": "استعلام و خرید بیمه شخص ثالث"
+      }
+    },
+    "latency_sec": 23.97,
+    "attempts": 1,
+    "model": "gemma3:4b",
+    "output": {
+      "faq_question_fa": "جریمه دیرکرد بیمه شخص ثالث چقدر است و چگونه محاسبه می‌شود؟",
+      "answer_fa": "با توجه به شواهد موجود، طرح بخشودگی ۱۰۰٪ جریمه دیرکرد شخص ثالث از ۱۲ تا ۳۰ آذر ۱۴۰۵ فعال است. اگر بیمه‌نامه شما تا این تاریخ تمدید شود، جریمه دیرکرد پرداخت نمی‌شود. در غیر این صورت، جریمه دیرکرد از یک روز پس از پایان اعتبار بیمه آغاز می‌شود و با تقسیم حق بیمه سالانه بدون تخفیف بر ۳۶۵ محاسبه می‌شود. سقف جریمه ۳۶۵ روز است و این محدودیت برای بیمه‌نامه‌های کوتاه‌مدت نیز اعمال می‌شود. مبلغ جریمه روزانه به نوع وسیله نقلیه بستگی دارد و برای سواری کمتر از ۴ سیلندر، ۲۰٬۵۳۹ تومان و برای سواری بیش از چهار سیلندر، ۳۲٬۲۴۰ تومان است.",
+      "temporal_status": "time_sensitive_active_offer",
+      "effective_date_note_fa": "تا ۳۰ آذر ۱۴۰۵",
+      "recommended_cta_label_fa": "استعلام و خرید بیمه شخص ثالث",
+      "recommended_checkout_url": "https://bimeh.com/thirdparty",
+      "confidence": "high",
+      "needs_human_escalation": false,
+      "data_quality_warning_fa": "ممیزی خودکار: در مقاله ۴۴۳۷۴ تیتر و جدول بازه بخشودگی را «۱۲ تا ۳۰ آذر ۱۴۰۵» زده‌اند اما یک پاراگراف میانی به‌اشتباه «۱۳ آذر تا ۲ دی» نوشته است.",
+      "used_source_ids": [
+        3955,
+        44374
+      ]
+    },
+    "sources": [
+      {
+        "post_id": 3955,
+        "title": "جریمه دیرکرد بیمه شخص ثالث ماشین چگونه محاسبه می‌شود؟ (1405)",
+        "url": "https://bimeh.com/mag/delay-penalty-of-third-party-insurance-extension/",
+        "modified_jalali": "1405/09/16",
+        "effective_year": "1405"
+      },
+      {
+        "post_id": 44374,
+        "title": "جریمه دیرکرد بیمه شخص ثالث صفر شد؛ ۱۹ روز فرصت برای خرید بیمه بدون جریمه",
+        "url": "https://bimeh.com/mag/forgiveness-azar-1405/",
+        "modified_jalali": "1405/09/14",
+        "effective_year": "1405"
+      }
+    ],
+    "json_ld_faq": {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "جریمه دیرکرد بیمه شخص ثالث چقدر است و چگونه محاسبه می‌شود؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "با توجه به شواهد موجود، طرح بخشودگی ۱۰۰٪ جریمه دیرکرد شخص ثالث از ۱۲ تا ۳۰ آذر ۱۴۰۵ فعال است. اگر بیمه‌نامه شما تا این تاریخ تمدید شود، جریمه دیرکرد پرداخت نمی‌شود. در غیر این صورت، جریمه دیرکرد از یک روز پس از پایان اعتبار بیمه آغاز می‌شود و با تقسیم حق بیمه سالانه بدون تخفیف بر ۳۶۵ محاسبه می‌شود. سقف جریمه ۳۶۵ روز است و این محدودیت برای بیمه‌نامه‌های کوتاه‌مدت نیز اعمال می‌شود. مبلغ جریمه روزانه به نوع وسیله نقلیه بستگی دارد و برای سواری کمتر از ۴ سیلندر، ۲۰٬۵۳۹ تومان و برای سواری بیش از چهار سیلندر، ۳۲٬۲۴۰ تومان است. (آخرین بروزرسانی مرجع: 1405/09/16)\nلینک مرتبط: https://bimeh.com/thirdparty",
+            "dateModified": "2026-12-19",
+            "url": "https://bimeh.com/mag/delay-penalty-of-third-party-insurance-extension/"
+          }
+        }
+      ]
+    },
+    "memory_saved": true
+  },
+  {
+    "comment_id": 174013,
+    "split": "dev",
+    "comment_article_title": "قانون بیمه شخص ثالث با آخرین اصلاحات + قوانین تصادف 1405",
+    "comment_article_url": "https://bimeh.com/mag/new-thirdparty-insurance-laws/",
+    "comment_text": "باسلام . من هفته پیش باماشین شخصی از جاده منحرف شدم و به بلوار وسط جاده تصادف کردم خسارت ماشین که هیچ . خودم بینی و یک مهره گردنم دچار شکستگی شده در زمان تصادف که حال خودم خوب نبود کروکی چیزی ندارم .میخواستم ببینم از بیمه ثالث راننده میتونم خسارت دیه تقاضا کنم یک هفته گذشته . ممنون میشم راهنمایی کنید",
+    "analysis": {
+      "raw_query": "باسلام . من هفته پیش باماشین شخصی از جاده منحرف شدم و به بلوار وسط جاده تصادف کردم خسارت ماشین که هیچ . خودم بینی و یک مهره گردنم دچار شکستگی شده در زمان تصادف که حال خودم خوب نبود کروکی چیزی ندارم .میخواستم ببینم از بیمه ثالث راننده میتونم خسارت دیه تقاضا کنم یک هفته گذشته . ممنون میشم راهنمایی کنید",
+      "normalized_query": "باسلام . من هفته پیش باماشین شخصی از جاده منحرف شدم و به بلوار وسط جاده تصادف کردم خسارت ماشین که هیچ . خودم بینی و یک مهره گردنم دچار شکستگی شده در زمان تصادف که حال خودم خوب نبود کروکی چیزی ندارم .میخواستم ببینم از بیمه ثالث راننده میتونم خسارت دیه تقاضا کنم یک هفته گذشته . ممنون میشم راهنمایی کنید",
+      "domain_scope": "car_thirdparty",
+      "intent": "accident_injury_claim",
+      "sub_queries": [
+        "باسلام . من هفته پیش باماشین شخصی از جاده منحرف شدم و به بلوار وسط جاده تصادف کردم خسارت ماشین که هیچ . خودم بینی و یک مهره گردنم دچار شکستگی شده در زمان تصادف که حال خودم خوب نبود کروکی چیزی ندارم .میخواستم ببینم از بیمه ثالث راننده میتونم خسارت دیه تقاضا کنم یک هفته گذشته . ممنون میشم راهنمایی کنید",
+        "پوشش حوادث راننده مقصر بیمه شخص ثالث ۱۴۰۵ و دریافت خسارت جانی بدون کروکی"
+      ],
+      "target_kernels": [
+        "kernel_car_thirdparty",
+        "kernel_verified_qa_memory"
+      ],
+      "is_amnesty_relevant": false,
+      "is_injury_or_no_crooki": true,
+      "is_private_panel_support": false,
+      "must_exclude_post_ids": [
+        3522,
+        3781,
+        5316,
+        11609,
+        23453,
+        24443,
+        28369,
+        38144,
+        38174
+      ],
+      "preferred_post_ids": [
+        3955,
+        44374,
+        3925,
+        37255,
+        11629
+      ]
+    },
+    "verdict": {
+      "action": "escalate_sensitive_case",
+      "selected_post_ids": [
+        11629
+      ],
+      "used_memory_ids": [],
+      "confidence": "low",
+      "needs_human_escalation": true,
+      "escalation_reason_fa": "پرونده خسارت جانی یا نبود کروکی نیازمند بررسی کارشناس خسارت و مستندات رسمی (پلیس/اورژانس/پزشکی قانونی) است.",
+      "rule_report": {
+        "passed": true,
+        "force_escalate": true,
+        "critical_violations": [],
+        "minor_warnings": [],
+        "locked_cta_url": "https://bimeh.com/contact",
+        "locked_cta_label_fa": "تماس با پشتیبانی شبانه‌روزی (۰۲۱-۴۳۷۲)"
+      }
+    },
+    "latency_sec": 0.0,
+    "attempts": 0,
+    "model": "gemma3:4b",
+    "output": {
+      "faq_question_fa": "در تصادف جرحی بدون کروکی چگونه می‌توان از پوشش حوادث راننده بیمه شخص ثالث استفاده کرد؟",
+      "answer_fa": "در تصادفاتی که راننده مقصر دچار آسیب جانی می‌شود، پوشش حوادث راننده بیمه شخص ثالث (با سقف ۲ میلیارد و ۱۰۰ میلیون تومان در سال ۱۴۰۵) قابل بررسی است؛ اما در نبود کروکی و به‌ویژه با گذشت بیش از مهلت معمول ۵ روزه، تشکیل پرونده نیازمند گزارش اورژانس، پلیس یا پزشکی قانونی و پیگیری کارشناسی/قضایی است. به دلیل حساسیت حقوقی پرونده، برای راهنمایی دقیق مراحل لطفاً با کارشناسان پشتیبانی ۰۲۱-۴۳۷۲ تماس بگیرید.",
+      "temporal_status": "needs_human_followup",
+      "effective_date_note_fa": "بررسی‌شده در تاریخ 1405/09/28؛ این مورد نیازمند پیگیری مستقیم کارشناس است.",
+      "recommended_cta_label_fa": "تماس با پشتیبانی شبانه‌روزی (۰۲۱-۴۳۷۲)",
+      "recommended_checkout_url": "https://bimeh.com/contact",
+      "confidence": "low",
+      "needs_human_escalation": true,
+      "data_quality_warning_fa": null,
+      "used_source_ids": [
+        11629
+      ]
+    },
+    "sources": [
+      {
+        "post_id": 11629,
+        "title": "دریافت خسارت بدون کروکی؛ شرایط، مدارک و سقف پرداخت در سال ۱۴۰۵",
+        "url": "https://bimeh.com/mag/damage-without-sketch/",
+        "modified_jalali": "1405/09/22",
+        "effective_year": "1405"
+      },
+      {
+        "post_id": 11629,
+        "title": "دریافت خسارت بدون کروکی؛ شرایط، مدارک و سقف پرداخت در سال ۱۴۰۵",
+        "url": "https://bimeh.com/mag/damage-without-sketch/",
+        "modified_jalali": "1405/09/22",
+        "effective_year": "1405"
+      }
+    ],
+    "json_ld_faq": {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "در تصادف جرحی بدون کروکی چگونه می‌توان از پوشش حوادث راننده بیمه شخص ثالث استفاده کرد؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "در تصادفاتی که راننده مقصر دچار آسیب جانی می‌شود، پوشش حوادث راننده بیمه شخص ثالث (با سقف ۲ میلیارد و ۱۰۰ میلیون تومان در سال ۱۴۰۵) قابل بررسی است؛ اما در نبود کروکی و به‌ویژه با گذشت بیش از مهلت معمول ۵ روزه، تشکیل پرونده نیازمند گزارش اورژانس، پلیس یا پزشکی قانونی و پیگیری کارشناسی/قضایی است. به دلیل حساسیت حقوقی پرونده، برای راهنمایی دقیق مراحل لطفاً با کارشناسان پشتیبانی ۰۲۱-۴۳۷۲ تماس بگیرید. (آخرین بروزرسانی مرجع: 1405/09/22)\nلینک مرتبط: https://bimeh.com/contact",
+            "dateModified": "2026-12-19",
+            "url": "https://bimeh.com/mag/damage-without-sketch/"
+          }
+        }
+      ]
+    },
+    "memory_saved": false
+  },
+  {
+    "comment_id": 165296,
+    "split": "dev",
+    "comment_article_title": "روش‌های بازدید بیمه بدنه خودرو | خودتان هم می‌توانید بازدید خودرو را انجام دهید!",
+    "comment_article_url": "https://bimeh.com/mag/inspection-for-car-body-insurance-issuance/",
+    "comment_text": "سلام میشه بگین عکس های که آنلاین بازدید مشتری انجام شده چطوری مشاهده کنم میخواستم اون عکس ها رو ببینم",
+    "analysis": {
+      "raw_query": "سلام میشه بگین عکس های که آنلاین بازدید مشتری انجام شده چطوری مشاهده کنم میخواستم اون عکس ها رو ببینم",
+      "normalized_query": "سلام میشه بگین عکس های که آنلاین بازدید مشتری انجام شده چطوری مشاهده کنم میخواستم اون عکس ها رو ببینم",
+      "domain_scope": "car_body",
+      "intent": "inspection_panel_support",
+      "sub_queries": [
+        "سلام میشه بگین عکس های که آنلاین بازدید مشتری انجام شده چطوری مشاهده کنم میخواستم اون عکس ها رو ببینم",
+        "روش بازدید آنلاین بیمه بدنه توسط مشتری و پشتیبانی بیمه‌دات‌کام"
+      ],
+      "target_kernels": [
+        "kernel_car_body",
+        "kernel_verified_qa_memory"
+      ],
+      "is_amnesty_relevant": false,
+      "is_injury_or_no_crooki": false,
+      "is_private_panel_support": true,
+      "must_exclude_post_ids": [
+        3522,
+        3781,
+        5316,
+        11609,
+        23453,
+        24443,
+        28369,
+        38144,
+        38174
+      ],
+      "preferred_post_ids": [
+        5207,
+        3343
+      ]
+    },
+    "verdict": {
+      "action": "escalate_sensitive_case",
+      "selected_post_ids": [
+        5207
+      ],
+      "used_memory_ids": [],
+      "confidence": "low",
+      "needs_human_escalation": true,
+      "escalation_reason_fa": "جزئیات پنل خصوصی کاربری در مقالات عمومی مجله مستند نیست و نیازمند پیگیری پشتیبانی ۰۲۱-۴۳۷۲ است.",
+      "rule_report": {
+        "passed": true,
+        "force_escalate": true,
+        "critical_violations": [],
+        "minor_warnings": [],
+        "locked_cta_url": "https://bimeh.com/contact",
+        "locked_cta_label_fa": "تماس با پشتیبانی شبانه‌روزی (۰۲۱-۴۳۷۲)"
+      }
+    },
+    "latency_sec": 0.0,
+    "attempts": 0,
+    "model": "gemma3:4b",
+    "output": {
+      "faq_question_fa": "چگونه می‌توانم وضعیت یا تصاویر ثبت‌شده در پنل کاربری بازدید آنلاین را مشاهده کنم؟",
+      "answer_fa": "در راهنماهای عمومی مجله بیمه‌دات‌کام مسیر مشاهده مجدد تصاویر خصوصی آپلودشده در پنل کاربری مستند نشده است. برای بررسی دقیق پرونده و دسترسی به تصاویر بازدید آنلاین، لطفاً با پشتیبانی شبانه‌روزی ۰۲۱-۴۳۷۲ تماس بگیرید.",
+      "temporal_status": "needs_human_followup",
+      "effective_date_note_fa": "بررسی‌شده در تاریخ 1405/09/28؛ این مورد نیازمند پیگیری مستقیم کارشناس است.",
+      "recommended_cta_label_fa": "تماس با پشتیبانی شبانه‌روزی (۰۲۱-۴۳۷۲)",
+      "recommended_checkout_url": "https://bimeh.com/contact",
+      "confidence": "low",
+      "needs_human_escalation": true,
+      "data_quality_warning_fa": null,
+      "used_source_ids": [
+        5207
+      ]
+    },
+    "sources": [
+      {
+        "post_id": 5207,
+        "title": "روش‌های بازدید بیمه بدنه خودرو | خودتان هم می‌توانید بازدید خودرو را انجام دهید!",
+        "url": "https://bimeh.com/mag/inspection-for-car-body-insurance-issuance/",
+        "modified_jalali": "1405/08/25",
+        "effective_year": "1405"
+      }
+    ],
+    "json_ld_faq": {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "چگونه می‌توانم وضعیت یا تصاویر ثبت‌شده در پنل کاربری بازدید آنلاین را مشاهده کنم؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "در راهنماهای عمومی مجله بیمه‌دات‌کام مسیر مشاهده مجدد تصاویر خصوصی آپلودشده در پنل کاربری مستند نشده است. برای بررسی دقیق پرونده و دسترسی به تصاویر بازدید آنلاین، لطفاً با پشتیبانی شبانه‌روزی ۰۲۱-۴۳۷۲ تماس بگیرید. (آخرین بروزرسانی مرجع: 1405/08/25)\nلینک مرتبط: https://bimeh.com/contact",
+            "dateModified": "2026-12-19",
+            "url": "https://bimeh.com/mag/inspection-for-car-body-insurance-issuance/"
+          }
+        }
+      ]
+    },
+    "memory_saved": false
+  },
+  {
+    "comment_id": 151688,
+    "split": "dev",
+    "comment_article_title": "جریمه دیرکرد بیمه موتور سیکلت ۱۴۰۵ را بشناسید و سه سوته پرداخت کنید",
+    "comment_article_url": "https://bimeh.com/mag/motorcycle-insurance-delay-fines/",
+    "comment_text": "سلام من موتورم ظاهرا یک ساله بیمه نشده و 2300 معادل دو میلیون و سیصد هزار تومان جریمه دیرکرد داره\nایا تو سال 1405 بخشودگی جریمه دیرکرد اجرا میشه ؟ فرصتشو دارم؟",
+    "analysis": {
+      "raw_query": "سلام من موتورم ظاهرا یک ساله بیمه نشده و 2300 معادل دو میلیون و سیصد هزار تومان جریمه دیرکرد داره\nایا تو سال 1405 بخشودگی جریمه دیرکرد اجرا میشه ؟ فرصتشو دارم؟",
+      "normalized_query": "سلام من موتورم ظاهرا یک ساله بیمه نشده و 2300 معادل دو میلیون و سیصد هزار تومان جریمه دیرکرد داره\nایا تو سال 1405 بخشودگی جریمه دیرکرد اجرا میشه ؟ فرصتشو دارم؟",
+      "domain_scope": "motorcycle",
+      "intent": "delay_penalty_amnesty",
+      "sub_queries": [
+        "سلام من موتورم ظاهرا یک ساله بیمه نشده و 2300 معادل دو میلیون و سیصد هزار تومان جریمه دیرکرد داره\nایا تو سال 1405 بخشودگی جریمه دیرکرد اجرا میشه ؟ فرصتشو دارم؟",
+        "جریمه دیرکرد روزانه و سالانه بیمه شخص ثالث موتورسیکلت ۱۴۰۵ و شرایط بخشودگی"
+      ],
+      "target_kernels": [
+        "kernel_motorcycle",
+        "kernel_temporal_offers",
+        "kernel_verified_qa_memory"
+      ],
+      "is_amnesty_relevant": true,
+      "is_injury_or_no_crooki": false,
+      "is_private_panel_support": false,
+      "must_exclude_post_ids": [
+        3343,
+        3522,
+        3955,
+        5207,
+        5316,
+        23453
+      ],
+      "preferred_post_ids": [
+        3781,
+        11609,
+        44374
+      ]
+    },
+    "verdict": {
+      "action": "answer",
+      "selected_post_ids": [
+        3781,
+        44374
+      ],
+      "used_memory_ids": [
+        "motorcycle:delay_penalty_amnesty:960371"
+      ],
+      "confidence": "high",
+      "needs_human_escalation": false,
+      "escalation_reason_fa": null,
+      "rule_report": {
+        "passed": true,
+        "force_escalate": false,
+        "critical_violations": [],
+        "minor_warnings": [],
+        "locked_cta_url": "https://bimeh.com/motorcycle",
+        "locked_cta_label_fa": "استعلام و خرید بیمه شخص ثالث موتورسیکلت"
+      }
+    },
+    "latency_sec": 28.31,
+    "attempts": 1,
+    "model": "gemma3:4b",
+    "output": {
+      "faq_question_fa": "آیا می‌توانم جریمه دیرکرد بیمه موتور سیکلتم را در سال 1405 بخشوده کنم؟",
+      "answer_fa": "بله، فرصت دارید. طرح بخشودگی جریمه دیرکرد بیمه شخص ثالث موتور سیکلت از ۱۲ تا ۳۰ آذر ۱۴۰۵ فعال است. برای بهره‌مندی از این بخشودگی، باید بیمه‌نامه یک‌ساله خریداری کنید. حتی اگر چندین سال بیمه موتور تهیه نکرده باشید، خرید بیمه‌نامه یک‌ساله مشمول این طرح خواهد شد. جریمه دیرکرد روزانه برای موتورهای گازی، دنده‌ای تک‌سیلندر و دنده‌ای دو سیلندر و بیشتر به ترتیب ۵٬۱۳۵، ۶٬۲۷۵ و ۶٬۸۹۳ تومان است و برای سه‌چرخ یا سایدکار ۷٬۴۱۳ تومان.",
+      "temporal_status": "time_sensitive_active_offer",
+      "effective_date_note_fa": "طرح بخشودگی ۱۰۰٪ جریمه دیرکرد شخص ثالث از ۱۲ تا ۳۰ آذر ۱۴۰۵ (۲ روز مانده) فقط برای خرید بیمه‌نامه یک‌ساله فعال است؛ سقف جریمه ۳۶۵ روز است و پارکینگ منزل یا خرابی خودرو معافیت نمی‌آورد.",
+      "recommended_cta_label_fa": "استعلام و خرید بیمه شخص ثالث موتورسیکلت",
+      "recommended_checkout_url": "https://bimeh.com/motorcycle",
+      "confidence": "high",
+      "needs_human_escalation": false,
+      "data_quality_warning_fa": "ممیزی خودکار: در مقاله ۴۴۳۷۴ تیتر و جدول بازه بخشودگی را «۱۲ تا ۳۰ آذر ۱۴۰۵» زده‌اند اما یک پاراگراف میانی به‌اشتباه «۱۳ آذر تا ۲ دی» نوشته است.",
+      "used_source_ids": [
+        3781,
+        44374
+      ]
+    },
+    "sources": [
+      {
+        "post_id": 3781,
+        "title": "جریمه دیرکرد بیمه موتور سیکلت ۱۴۰۵ را بشناسید و سه سوته پرداخت کنید",
+        "url": "https://bimeh.com/mag/motorcycle-insurance-delay-fines/",
+        "modified_jalali": "1405/09/14",
+        "effective_year": "1405"
+      },
+      {
+        "post_id": 44374,
+        "title": "جریمه دیرکرد بیمه شخص ثالث صفر شد؛ ۱۹ روز فرصت برای خرید بیمه بدون جریمه",
+        "url": "https://bimeh.com/mag/forgiveness-azar-1405/",
+        "modified_jalali": "1405/09/14",
+        "effective_year": "1405"
+      }
+    ],
+    "json_ld_faq": {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "آیا می‌توانم جریمه دیرکرد بیمه موتور سیکلتم را در سال 1405 بخشوده کنم؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "بله، فرصت دارید. طرح بخشودگی جریمه دیرکرد بیمه شخص ثالث موتور سیکلت از ۱۲ تا ۳۰ آذر ۱۴۰۵ فعال است. برای بهره‌مندی از این بخشودگی، باید بیمه‌نامه یک‌ساله خریداری کنید. حتی اگر چندین سال بیمه موتور تهیه نکرده باشید، خرید بیمه‌نامه یک‌ساله مشمول این طرح خواهد شد. جریمه دیرکرد روزانه برای موتورهای گازی، دنده‌ای تک‌سیلندر و دنده‌ای دو سیلندر و بیشتر به ترتیب ۵٬۱۳۵، ۶٬۲۷۵ و ۶٬۸۹۳ تومان است و برای سه‌چرخ یا سایدکار ۷٬۴۱۳ تومان. (آخرین بروزرسانی مرجع: 1405/09/14)\nلینک مرتبط: https://bimeh.com/motorcycle",
+            "dateModified": "2026-12-19",
+            "url": "https://bimeh.com/mag/motorcycle-insurance-delay-fines/"
+          }
+        }
+      ]
+    },
+    "memory_saved": true
+  },
+  {
+    "comment_id": 81584,
+    "split": "dev",
+    "comment_article_title": "روش‌های بازدید بیمه بدنه خودرو | خودتان هم می‌توانید بازدید خودرو را انجام دهید!",
+    "comment_article_url": "https://bimeh.com/mag/inspection-for-car-body-insurance-issuance/",
+    "comment_text": "سلام یه سوال ک هیچکی جواب درست نمیده..\nبنده تصادف داشتم و مقصر بودم..\nولی بیمه بدنه دارم\nبرای دریافت خسارت..چرثقیل خودرو ی بنده رو گف میبرم تعمیرگاه میزارم ک کارشناس باید حتما تو تعمیرگاه خودرو ببینه و حتما خودرو اونجایی ک میاد بازدید باید تعمیر بشه وگرنه فلان میشه..تعلق نمیگیره.. سوال من اینکه آیا من میتونم خودرو رو با جرثقیل مستقیم ببرم بیمه و اونجا کارشناس بیاد ببینه و نرخ تعیین کنه بابت خسارت؟؟؟و اینکه بعد تعیین خسارت ببرم هرجایی ک دوس دارم درست کنم؟؟",
+    "analysis": {
+      "raw_query": "سلام یه سوال ک هیچکی جواب درست نمیده..\nبنده تصادف داشتم و مقصر بودم..\nولی بیمه بدنه دارم\nبرای دریافت خسارت..چرثقیل خودرو ی بنده رو گف میبرم تعمیرگاه میزارم ک کارشناس باید حتما تو تعمیرگاه خودرو ببینه و حتما خودرو اونجایی ک میاد بازدید باید تعمیر بشه وگرنه فلان میشه..تعلق نمیگیره.. سوال من اینکه آیا من میتونم خودرو رو با جرثقیل مستقیم ببرم بیمه و اونجا کارشناس بیاد ببینه و نرخ تعیین کنه بابت خسارت؟؟؟و اینکه بعد تعیین خسارت ببرم هرجایی ک دوس دارم درست کنم؟؟",
+      "normalized_query": "سلام یه سوال ک هیچکی جواب درست نمیده..\nبنده تصادف داشتم و مقصر بودم..\nولی بیمه بدنه دارم\nبرای دریافت خسارت..چرثقیل خودرو ی بنده رو گف میبرم تعمیرگاه میزارم ک کارشناس باید حتما تو تعمیرگاه خودرو ببینه و حتما خودرو اونجایی ک میاد بازدید باید تعمیر بشه وگرنه فلان میشه..تعلق نمیگیره.. سوال من اینکه آیا من میتونم خودرو رو با جرثقیل مستقیم ببرم بیمه و اونجا کارشناس بیاد ببینه و نرخ تعیین کنه بابت خسارت؟؟؟و اینکه بعد تعیین خسارت ببرم هرجایی ک دوس دارم درست کنم؟؟",
+      "domain_scope": "car_body",
+      "intent": "accident_property_claim",
+      "sub_queries": [
+        "سلام یه سوال ک هیچکی جواب درست نمیده..\nبنده تصادف داشتم و مقصر بودم..\nولی بیمه بدنه دارم\nبرای دریافت خسارت..چرثقیل خودرو ی بنده رو گف میبرم تعمیرگاه میزارم ک کارشناس باید حتما تو تعمیرگاه خودرو ببینه و حتما خودرو اونجایی ک میاد بازدید باید تعمیر بشه وگرنه فلان میشه..تعلق نمیگیره.. سوال من اینکه آیا من میتونم خودرو رو با جرثقیل مستقیم ببرم بیمه و اونجا کارشناس بیاد ببینه و نرخ تعیین کنه بابت خسارت؟؟؟و اینکه بعد تعیین خسارت ببرم هرجایی ک دوس دارم درست کنم؟؟"
+      ],
+      "target_kernels": [
+        "kernel_car_body",
+        "kernel_verified_qa_memory"
+      ],
+      "is_amnesty_relevant": false,
+      "is_injury_or_no_crooki": false,
+      "is_private_panel_support": false,
+      "must_exclude_post_ids": [
+        3522,
+        3781,
+        5316,
+        11609,
+        23453,
+        24443,
+        28369,
+        38144,
+        38174
+      ],
+      "preferred_post_ids": [
+        5207,
+        3343
+      ]
+    },
+    "verdict": {
+      "action": "answer",
+      "selected_post_ids": [
+        5207,
+        37255
+      ],
+      "used_memory_ids": [],
+      "confidence": "low",
+      "needs_human_escalation": false,
+      "escalation_reason_fa": null,
+      "rule_report": {
+        "passed": true,
+        "force_escalate": false,
+        "critical_violations": [],
+        "minor_warnings": [],
+        "locked_cta_url": "https://bimeh.com/contact",
+        "locked_cta_label_fa": "تماس با پشتیبانی شبانه‌روزی (۰۲۱-۴۳۷۲)"
+      }
+    },
+    "latency_sec": 11.91,
+    "attempts": 1,
+    "model": "gemma3:4b",
+    "output": {
+      "faq_question_fa": "آیا می‌توانم خودروی تصادفی شده را با جرثقیل مستقیماً به نمایندگی بیمه ببرم؟",
+      "answer_fa": "cannot_answer_from_context=true",
+      "temporal_status": "current_1405",
+      "effective_date_note_fa": "اعتبار این اطلاعات تا سال ۱۴۰۵ می‌باشد.",
+      "recommended_cta_label_fa": "تماس با پشتیبانی شبانه‌روزی (۰۲۱-۴۳۷۲)",
+      "recommended_checkout_url": "https://bimeh.com/contact",
+      "confidence": "low",
+      "needs_human_escalation": false,
+      "data_quality_warning_fa": null,
+      "used_source_ids": [
+        5207,
+        37255
+      ]
+    },
+    "sources": [
+      {
+        "post_id": 5207,
+        "title": "روش‌های بازدید بیمه بدنه خودرو | خودتان هم می‌توانید بازدید خودرو را انجام دهید!",
+        "url": "https://bimeh.com/mag/inspection-for-car-body-insurance-issuance/",
+        "modified_jalali": "1405/08/25",
+        "effective_year": "1405"
+      },
+      {
+        "post_id": 37255,
+        "title": "بعد از تصادف چگونه از بیمه استفاده کنیم؟ شرایط، مدارک، مراحل و نکات مهم",
+        "url": "https://bimeh.com/mag/third-party-insurance-guide/",
+        "modified_jalali": "1405/09/22",
+        "effective_year": "1405"
+      }
+    ],
+    "json_ld_faq": {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "آیا می‌توانم خودروی تصادفی شده را با جرثقیل مستقیماً به نمایندگی بیمه ببرم؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "cannot_answer_from_context=true (آخرین بروزرسانی مرجع: 1405/08/25)\nلینک مرتبط: https://bimeh.com/contact",
+            "dateModified": "2026-12-19",
+            "url": "https://bimeh.com/mag/inspection-for-car-body-insurance-issuance/"
+          }
+        }
+      ]
+    },
+    "memory_saved": false
+  },
+  {
+    "comment_id": 144040,
+    "split": "dev",
+    "comment_article_title": "عواقب خطرناک و جبران‌ناپذیر نداشتن بیمه شخص ثالث (آپدیت 1405)",
+    "comment_article_url": "https://bimeh.com/mag/%d9%86%d8%af%d8%a7%d8%b4%d8%aa%d9%86-%d8%a8%db%8c%d9%85%db%80-%d8%b4%d8%ae%d8%b5-%d8%ab%d8%a7%d9%84%d8%ab-%da%86%d9%87-%d9%85%d8%b4%da%a9%d9%84%d8%a7%d8%aa%db%8c-%d8%a8%d8%b1%d8%a7%db%8c-%d8%a7%d9%81/",
+    "comment_text": "با سلام و احترام\nخواهشمندم راهنمایی فرمایید در صورتی که روی خودرو، سپر فولادی آفرودی (غیرفابریک) نصب شده باشد:\n1. آیا در صورت وقوع تصادف و مقصر بودن اینجانب، بیمه شخص ثالث خسارت خودروی مقابل را پرداخت می‌کند یا خیر؟\n2. آیا وجود این نوع سپر نیاز به اعلام قبلی یا درج در بیمه‌نامه(شخص ثالث یا بدنه) دارد؟\nممنون می‌شوم شرایط، محدودیت‌ها و الزامات قانونی مربوطه را به‌صورت شفاف اعلام فرمایید.",
+    "analysis": {
+      "raw_query": "با سلام و احترام\nخواهشمندم راهنمایی فرمایید در صورتی که روی خودرو، سپر فولادی آفرودی (غیرفابریک) نصب شده باشد:\n1. آیا در صورت وقوع تصادف و مقصر بودن اینجانب، بیمه شخص ثالث خسارت خودروی مقابل را پرداخت می‌کند یا خیر؟\n2. آیا وجود این نوع سپر نیاز به اعلام قبلی یا درج در بیمه‌نامه(شخص ثالث یا بدنه) دارد؟\nممنون می‌شوم شرایط، محدودیت‌ها و الزامات قانونی مربوطه را به‌صورت شفاف اعلام فرمایید.",
+      "normalized_query": "با سلام و احترام\nخواهشمندم راهنمایی فرمایید در صورتی که روی خودرو، سپر فولادی آفرودی (غیرفابریک) نصب شده باشد:\n1. آیا در صورت وقوع تصادف و مقصر بودن اینجانب، بیمه شخص ثالث خسارت خودروی مقابل را پرداخت می کند یا خیر؟\n2. آیا وجود این نوع سپر نیاز به اعلام قبلی یا درج در بیمه نامه(شخص ثالث یا بدنه) دارد؟\nممنون می شوم شرایط، محدودیت ها و الزامات قانونی مربوطه را به صورت شفاف اعلام فرمایید.",
+      "domain_scope": "car_thirdparty",
+      "intent": "accident_property_claim",
+      "sub_queries": [
+        "با سلام و احترام\nخواهشمندم راهنمایی فرمایید در صورتی که روی خودرو، سپر فولادی آفرودی (غیرفابریک) نصب شده باشد:\n1. آیا در صورت وقوع تصادف و مقصر بودن اینجانب، بیمه شخص ثالث خسارت خودروی مقابل را پرداخت می‌کند یا خیر؟\n2. آیا وجود این نوع سپر نیاز به اعلام قبلی یا درج در بیمه‌نامه(شخص ثالث یا بدنه) دارد؟\nممنون می‌شوم شرایط، محدودیت‌ها و الزامات قانونی مربوطه را به‌صورت شفاف اعلام فرمایید."
+      ],
+      "target_kernels": [
+        "kernel_car_thirdparty",
+        "kernel_verified_qa_memory"
+      ],
+      "is_amnesty_relevant": false,
+      "is_injury_or_no_crooki": false,
+      "is_private_panel_support": false,
+      "must_exclude_post_ids": [
+        3522,
+        3781,
+        5316,
+        11609,
+        23453,
+        24443,
+        28369,
+        38144,
+        38174
+      ],
+      "preferred_post_ids": [
+        3955,
+        44374,
+        3925,
+        37255,
+        11629
+      ]
+    },
+    "verdict": {
+      "action": "escalate_no_evidence",
+      "selected_post_ids": [],
+      "used_memory_ids": [],
+      "confidence": "low",
+      "needs_human_escalation": true,
+      "escalation_reason_fa": "ایجنت تصمیم‌گیرنده تشخیص داد شواهد بازیابی‌شده برای پاسخ قطعی کافی نیست.",
+      "rule_report": {
+        "passed": true,
+        "force_escalate": true,
+        "critical_violations": [],
+        "minor_warnings": [],
+        "locked_cta_url": "https://bimeh.com/contact",
+        "locked_cta_label_fa": "تماس با پشتیبانی شبانه‌روزی (۰۲۱-۴۳۷۲)"
+      }
+    },
+    "latency_sec": 24.01,
+    "attempts": 0,
+    "model": "gemma3:4b",
+    "output": {
+      "faq_question_fa": "چگونه می‌توانم درباره این پرسش بیمه‌ای مشاوره تخصصی دریافت کنم؟",
+      "answer_fa": "در مقالات عمومی مجله بیمه‌دات‌کام مستند قطعی با تطابق کافی برای پاسخ دقیق به این پرسش یافت نشد. برای دریافت راهنمایی دقیق و بدون خطا، لطفاً با پشتیبانی شبانه‌روزی بیمه‌دات‌کام به شماره ۰۲۱-۴۳۷۲ تماس بگیرید.",
+      "temporal_status": "needs_human_followup",
+      "effective_date_note_fa": "بررسی‌شده در تاریخ 1405/09/28؛ این مورد نیازمند پیگیری مستقیم کارشناس است.",
+      "recommended_cta_label_fa": "تماس با پشتیبانی شبانه‌روزی (۰۲۱-۴۳۷۲)",
+      "recommended_checkout_url": "https://bimeh.com/contact",
+      "confidence": "low",
+      "needs_human_escalation": true,
+      "data_quality_warning_fa": null,
+      "used_source_ids": []
+    },
+    "sources": [],
+    "json_ld_faq": {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "چگونه می‌توانم درباره این پرسش بیمه‌ای مشاوره تخصصی دریافت کنم؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "در مقالات عمومی مجله بیمه‌دات‌کام مستند قطعی با تطابق کافی برای پاسخ دقیق به این پرسش یافت نشد. برای دریافت راهنمایی دقیق و بدون خطا، لطفاً با پشتیبانی شبانه‌روزی بیمه‌دات‌کام به شماره ۰۲۱-۴۳۷۲ تماس بگیرید.\nلینک مرتبط: https://bimeh.com/contact",
+            "dateModified": "2026-12-19",
+            "url": "https://bimeh.com/mag/"
+          }
+        }
+      ]
+    },
+    "memory_saved": false
+  },
+  {
+    "comment_id": 170563,
+    "split": "dev",
+    "comment_article_title": "هزینه عمل چشم در بیمه تکمیلی در سال 1405 چگونه محاسبه می‌شود؟",
+    "comment_article_url": "https://bimeh.com/mag/eye-surgery-coverage-of-health-insurance/",
+    "comment_text": "سلام وقت بخیر بیمه معلم برای عمل icl  فقط هزینه عمل رو پرداخت میکنه یا لنز هم هست؟\nشماره هر چشم بالاتر از ۴ دیوپتر هست",
+    "analysis": {
+      "raw_query": "سلام وقت بخیر بیمه معلم برای عمل icl  فقط هزینه عمل رو پرداخت میکنه یا لنز هم هست؟\nشماره هر چشم بالاتر از ۴ دیوپتر هست",
+      "normalized_query": "سلام وقت بخیر بیمه معلم برای عمل icl  فقط هزینه عمل رو پرداخت میکنه یا لنز هم هست؟\nشماره هر چشم بالاتر از 4 دیوپتر هست",
+      "domain_scope": "health",
+      "intent": "coverage_and_tariff",
+      "sub_queries": [
+        "سلام وقت بخیر بیمه معلم برای عمل icl  فقط هزینه عمل رو پرداخت میکنه یا لنز هم هست؟\nشماره هر چشم بالاتر از ۴ دیوپتر هست"
+      ],
+      "target_kernels": [
+        "kernel_health",
+        "kernel_verified_qa_memory"
+      ],
+      "is_amnesty_relevant": false,
+      "is_injury_or_no_crooki": false,
+      "is_private_panel_support": false,
+      "must_exclude_post_ids": [
+        3343,
+        3781,
+        5207,
+        11609,
+        24443,
+        28369,
+        38144,
+        38174
+      ],
+      "preferred_post_ids": [
+        5316,
+        23453,
+        3522
+      ]
+    },
+    "verdict": {
+      "action": "escalate_no_evidence",
+      "selected_post_ids": [],
+      "used_memory_ids": [],
+      "confidence": "low",
+      "needs_human_escalation": true,
+      "escalation_reason_fa": "ایجنت تصمیم‌گیرنده تشخیص داد شواهد بازیابی‌شده برای پاسخ قطعی کافی نیست.",
+      "rule_report": {
+        "passed": true,
+        "force_escalate": true,
+        "critical_violations": [],
+        "minor_warnings": [],
+        "locked_cta_url": "https://bimeh.com/contact",
+        "locked_cta_label_fa": "تماس با پشتیبانی شبانه‌روزی (۰۲۱-۴۳۷۲)"
+      }
+    },
+    "latency_sec": 17.81,
+    "attempts": 0,
+    "model": "gemma3:4b",
+    "output": {
+      "faq_question_fa": "چگونه می‌توانم درباره این پرسش بیمه‌ای مشاوره تخصصی دریافت کنم؟",
+      "answer_fa": "در مقالات عمومی مجله بیمه‌دات‌کام مستند قطعی با تطابق کافی برای پاسخ دقیق به این پرسش یافت نشد. برای دریافت راهنمایی دقیق و بدون خطا، لطفاً با پشتیبانی شبانه‌روزی بیمه‌دات‌کام به شماره ۰۲۱-۴۳۷۲ تماس بگیرید.",
+      "temporal_status": "needs_human_followup",
+      "effective_date_note_fa": "بررسی‌شده در تاریخ 1405/09/28؛ این مورد نیازمند پیگیری مستقیم کارشناس است.",
+      "recommended_cta_label_fa": "تماس با پشتیبانی شبانه‌روزی (۰۲۱-۴۳۷۲)",
+      "recommended_checkout_url": "https://bimeh.com/contact",
+      "confidence": "low",
+      "needs_human_escalation": true,
+      "data_quality_warning_fa": null,
+      "used_source_ids": []
+    },
+    "sources": [],
+    "json_ld_faq": {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "چگونه می‌توانم درباره این پرسش بیمه‌ای مشاوره تخصصی دریافت کنم؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "در مقالات عمومی مجله بیمه‌دات‌کام مستند قطعی با تطابق کافی برای پاسخ دقیق به این پرسش یافت نشد. برای دریافت راهنمایی دقیق و بدون خطا، لطفاً با پشتیبانی شبانه‌روزی بیمه‌دات‌کام به شماره ۰۲۱-۴۳۷۲ تماس بگیرید.\nلینک مرتبط: https://bimeh.com/contact",
+            "dateModified": "2026-12-19",
+            "url": "https://bimeh.com/mag/"
+          }
+        }
+      ]
+    },
+    "memory_saved": false
+  },
+  {
+    "comment_id": 180793,
+    "split": "dev",
+    "comment_article_title": "",
+    "comment_article_url": "https://bimeh.com/mag/%d8%a8%db%8c%d9%85%d9%87-%d8%ae%d9%88%db%8c%d8%b4-%d9%81%d8%b1%d9%85%d8%a7-%d8%aa%d8%a7%d9%85%db%8c%d9%86-%d8%a7%d8%ac%d8%aa%d9%85%d8%a7%d8%b9%db%8c-%da%86%db%8c%d8%b3%d8%aa/#comment-180793",
+    "comment_text": "من الان بیمه بیکاری میگیرم و دو ماه دیگه تموم میشه. اگر بعد از اون بیمه خویش فرما بگیرم، آیا میتونم مقدار حقوق رو زیادتر بزنم تا حقوق بازنشستگی ام بیشتر بشه؟ آیا میتونم سقف بیمه رو رد کنم؟",
+    "analysis": {
+      "raw_query": "من الان بیمه بیکاری میگیرم و دو ماه دیگه تموم میشه. اگر بعد از اون بیمه خویش فرما بگیرم، آیا میتونم مقدار حقوق رو زیادتر بزنم تا حقوق بازنشستگی ام بیشتر بشه؟ آیا میتونم سقف بیمه رو رد کنم؟",
+      "normalized_query": "من الان بیمه بیکاری میگیرم و دو ماه دیگه تموم میشه. اگر بعد از اون بیمه خویش فرما بگیرم، آیا میتونم مقدار حقوق رو زیادتر بزنم تا حقوق بازنشستگی ام بیشتر بشه؟ آیا میتونم سقف بیمه رو رد کنم؟",
+      "domain_scope": "general",
+      "intent": "coverage_and_tariff",
+      "sub_queries": [
+        "من الان بیمه بیکاری میگیرم و دو ماه دیگه تموم میشه. اگر بعد از اون بیمه خویش فرما بگیرم، آیا میتونم مقدار حقوق رو زیادتر بزنم تا حقوق بازنشستگی ام بیشتر بشه؟ آیا میتونم سقف بیمه رو رد کنم؟"
+      ],
+      "target_kernels": [
+        "kernel_general",
+        "kernel_verified_qa_memory"
+      ],
+      "is_amnesty_relevant": false,
+      "is_injury_or_no_crooki": false,
+      "is_private_panel_support": false,
+      "must_exclude_post_ids": [],
+      "preferred_post_ids": []
+    },
+    "verdict": {
+      "action": "escalate_no_evidence",
+      "selected_post_ids": [],
+      "used_memory_ids": [],
+      "confidence": "low",
+      "needs_human_escalation": true,
+      "escalation_reason_fa": "ایجنت تصمیم‌گیرنده تشخیص داد شواهد بازیابی‌شده برای پاسخ قطعی کافی نیست.",
+      "rule_report": {
+        "passed": true,
+        "force_escalate": true,
+        "critical_violations": [],
+        "minor_warnings": [],
+        "locked_cta_url": "https://bimeh.com/contact",
+        "locked_cta_label_fa": "تماس با پشتیبانی شبانه‌روزی (۰۲۱-۴۳۷۲)"
+      }
+    },
+    "latency_sec": 13.72,
+    "attempts": 0,
+    "model": "gemma3:4b",
+    "output": {
+      "faq_question_fa": "چگونه می‌توانم درباره این پرسش بیمه‌ای مشاوره تخصصی دریافت کنم؟",
+      "answer_fa": "در مقالات عمومی مجله بیمه‌دات‌کام مستند قطعی با تطابق کافی برای پاسخ دقیق به این پرسش یافت نشد. برای دریافت راهنمایی دقیق و بدون خطا، لطفاً با پشتیبانی شبانه‌روزی بیمه‌دات‌کام به شماره ۰۲۱-۴۳۷۲ تماس بگیرید.",
+      "temporal_status": "needs_human_followup",
+      "effective_date_note_fa": "بررسی‌شده در تاریخ 1405/09/28؛ این مورد نیازمند پیگیری مستقیم کارشناس است.",
+      "recommended_cta_label_fa": "تماس با پشتیبانی شبانه‌روزی (۰۲۱-۴۳۷۲)",
+      "recommended_checkout_url": "https://bimeh.com/contact",
+      "confidence": "low",
+      "needs_human_escalation": true,
+      "data_quality_warning_fa": null,
+      "used_source_ids": []
+    },
+    "sources": [],
+    "json_ld_faq": {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "چگونه می‌توانم درباره این پرسش بیمه‌ای مشاوره تخصصی دریافت کنم؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "در مقالات عمومی مجله بیمه‌دات‌کام مستند قطعی با تطابق کافی برای پاسخ دقیق به این پرسش یافت نشد. برای دریافت راهنمایی دقیق و بدون خطا، لطفاً با پشتیبانی شبانه‌روزی بیمه‌دات‌کام به شماره ۰۲۱-۴۳۷۲ تماس بگیرید.\nلینک مرتبط: https://bimeh.com/contact",
+            "dateModified": "2026-12-19",
+            "url": "https://bimeh.com/mag/"
+          }
+        }
+      ]
+    },
+    "memory_saved": false
+  }
+]
