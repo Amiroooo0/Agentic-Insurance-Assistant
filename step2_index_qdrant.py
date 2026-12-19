@@ -65,3 +65,19 @@ def map_checkout_cta(title: str, url: str) -> tuple[str, str]:
         return "https://bimeh.com/sanhab-inquiry", "استعلام اصالت بیمه‌نامه از سنهاب"
     return "https://bimeh.com/thirdparty", "استعلام و خرید آنلاین بیمه شخص ثالث"
 
+def detect_effective_year(title: str, text: str, modified_jalali: str) -> str:
+    nt = norm(title)
+    if "1406" in nt:
+        return "1406"
+    if "1405" in nt or "1405" in norm(text[:1200]):
+        return "1405"
+    if modified_jalali.startswith("1405"):
+        return "1405"
+    return "unknown"
+
+def detect_expiry_jalali(title: str, text: str) -> str | None:
+    head = norm(title + " " + text[:1500])
+    if "بخشودگی" in head and "30 آذر" in head and "1405" in head:
+        return "1405/09/30"
+    return None
+
