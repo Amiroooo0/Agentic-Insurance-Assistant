@@ -65,4 +65,84 @@ def run_content_audit(articles: list[dict]) -> dict:
             "detail": "متن مقاله درباره طرح بخشودگی ۱۲ تا ۳۰ آذر ۱۴۰۵ است، اما یکی از سرتیترهای داخلی هنوز «بخشودگی به مناسبت هفته دولت» باقی مانده است.",
         })
 
-    
+    # 4. خطای واحد «۴۳۰ میلیون تومان» در طرح ۵ تکمیلی دانا (23453)
+    for a in articles:
+        if "430 میلیون تومان" in norm(a["content"]):
+            findings.append({
+                "severity": "critical",
+                "category": "خطای واحد مبلغ",
+                "post_id": a["id"],
+                "title": a["title"],
+                "url": a["url"],
+                "detail": "حق‌بیمه ماهانه طرح ۵ بیمه تکمیلی دانا در جدول به‌اشتباه «۴۳۰ میلیون تومان» (به‌جای ۴۳۰ هزار تومان) ثبت شده است.",
+            })
+
+    # 5. تناقض تاریخ شروع و پایان بخشودگی در 44374
+    for a in articles:
+        nc = norm(a["content"])
+        if "12 آذر تا پایان 30 آذر" in nc and "13 آذر تا 2 دی" in nc:
+            findings.append({
+                "severity": "critical",
+                "category": "تناقض بازه زمانی درون مقاله",
+                "post_id": a["id"],
+                "title": a["title"],
+                "url": a["url"],
+                "detail": "تیتر، خلاصه و جدول بازه طرح را «۱۲ تا ۳۰ آذر ۱۴۰۵» نوشته‌اند، اما در یک مثال داخل متن به‌اشتباه «۱۳ آذر تا ۲ دی» درج شده است.",
+            })
+
+    # 6. خطاهای تایپی و متناقض در مقاله مشاغل آزاد 5037
+    if 5037 in by_id:
+        nc = norm(by_id[5037]["content"])
+        issues = []
+        if re.search(r"2,061,5,682", nc):
+            issues.append("رقم جدول نرخ ۱۲٪ به‌اشتباه «۲٬۰۶۱٬۵٬۶۸۲ تومان» تایپ شده")
+        if "14، 16 یا 18 درصد" in nc and "12، 14 و 18 درصد" in nc:
+            issues.append("در یک پاراگراف نرخ‌ها «۱۴، ۱۶ یا ۱۸٪» و در جدول/خلاصه «۱۲، ۱۴ و ۱۸٪» آمده")
+        if "246 هزار تومان" in nc and "932 هزار تومان" in nc:
+            issues.append("یک پاراگراف هنوز بازه قدیمی ۱.۲۴ تا ۱.۹۳ میلیون تومان را نمایش می‌دهد")
+        if issues:
+            findings.append({
+                "severity": "high",
+                "category": "تناقض و خطای تایپی چندگانه",
+                "post_id": 5037,
+                "title": by_id[5037]["title"],
+                "url": by_id[5037]["url"],
+                "detail": "؛ ".join(issues) + ".",
+            })
+
+    # 7. تناقض اجرای قانون گواهینامه موتور بانوان (38174)
+    if 38174 in by_id:
+        nc = norm(by_id[38174]["content"])
+        if "15 آذر 1405 اجرایی شده" in nc and "هنوز فرایند رسمی ثبت نام" in nc:
+            findings.append({
+                "severity": "high",
+                "category": "تناقض آغاز و پایان مقاله",
+                "post_id": 38174,
+                "title": by_id[38174]["title"],
+                "url": by_id[38174]["url"],
+                "detail": "ابتدای مقاله می‌گوید قانون از ۱۵ آذر ۱۴۰۵ اجرایی شده، اما بخش پایانی همان صفحه هنوز می‌نویسد ثبت‌نام و صدور به‌طور عمومی آغاز نشده است.",
+            })
+
+    # 8. تناقض راننده فاقد گواهینامه در 3925
+    if 3925 in by_id:
+        nc = norm(by_id[3925]["content"])
+        if "هیچ خساراتی را جبران نمی کند" in nc and "خسارت مالی و جانی فرد زیان دیده از سمت بیمه پرداخت خواهد شد" in nc:
+            findings.append({
+                "severity": "high",
+                "category": "تناقض حقوقی درون صفحه",
+                "post_id": 3925,
+                "title": by_id[3925]["title"],
+                "url": by_id[3925]["url"],
+                "detail": "در یک بخش صریحاً نوشته شده بیمه خسارت زیان‌دیده را پرداخت و از مقصر پس می‌گیرد، اما دو بخش دیگر می‌نویسند برای افراد فاقد گواهینامه «هیچ خسارتی جبران نمی‌شود».",
+            })
+
+    branch_count = sum(1 for a in articles if is_branch_dir(a))
+    return {
+        "total_articles_scanned": len(articles),
+        "branch_directory_articles": branch_count,
+        "substantive_articles": len(articles) - branch_count,
+        "findings_count": len(findings),
+        "findings": findings,
+    }
+
+
