@@ -492,3 +492,28 @@ document.getElementById("tab-audit").innerHTML = `
 """
 
 
+def main():
+    with open(ARTICLES_FILE, "r", encoding="utf-8") as f:
+        articles = json.load(f)
+    if not os.path.exists(RESULTS_FILE):
+        raise SystemExit(f"Missing {RESULTS_FILE}. Run step3_rag_generate.py first.")
+    with open(RESULTS_FILE, "r", encoding="utf-8") as f:
+        rag_results = json.load(f)
+
+    audit = run_content_audit(articles)
+    with open("audit_report.json", "w", encoding="utf-8") as f:
+        json.dump(audit, f, ensure_ascii=False, indent=2)
+
+    rag_js = json.dumps(rag_results, ensure_ascii=False).replace("</", "<\\/")
+    audit_js = json.dumps(audit, ensure_ascii=False).replace("</", "<\\/")
+    html = HTML_TEMPLATE.replace("__RAG_JSON__", rag_js).replace("__AUDIT_JSON__", audit_js)
+
+    with open("demo_dashboard.html", "w", encoding="utf-8") as f:
+        f.write(html)
+
+    print(f"Audit saved -> audit_report.json ({audit['findings_count']} real findings across {audit['total_articles_scanned']} articles)")
+    print("Interactive offline demo saved -> demo_dashboard.html")
+
+
+if __name__ == "__main__":
+    main()
