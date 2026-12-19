@@ -107,3 +107,39 @@ def jalali_days_diff(target_jalali: str, base_jalali: str) -> Optional[int]:
         return None
 
 
+class CommentAnswer(BaseModel):
+    faq_question_fa: str = Field(
+        ...,
+        description="یک سؤال کوتاه، تمیز و بازنویسی‌شده فارسی (زیر ۱۳۰ کاراکتر، بدون سلام و پایان با علامت ؟) مناسب Schema.org FAQPage",
+    )
+    answer_fa: str = Field(
+        ...,
+        description="پاسخ فارسی دقیق، تاریخ‌دار و کاربردی (۳ تا ۵ جمله) صرفاً بر اساس متن اسناد و بدون ارجاع به عبارت 'سند 1' یا 'سند 2'",
+    )
+    temporal_status: Literal[
+        "time_sensitive_active_offer",
+        "current_1405",
+        "mixed_with_historical",
+        "needs_human_followup",
+    ]
+    effective_date_note_fa: str = Field(
+        ...,
+        description="یادداشت دقیق درباره اعتبار زمانی همین موضوع (اگر مربوط به بخشودگی نیست، هرگز از بخشودگی اسم نبر)",
+    )
+    recommended_cta_label_fa: str = Field(
+        ...,
+        description="برچسب کوتاه دکمه فارسی (حداکثر ۶ کلمه؛ هرگز لینک/URL نباشد)",
+    )
+    recommended_checkout_url: str
+    confidence: Literal["high", "medium", "low"]
+    needs_human_escalation: bool
+    data_quality_warning_fa: Optional[str] = Field(
+        default=None,
+        description="اگر در اسناد خطای عددی، نرخ قدیمی ۱۴۰۴ یا تناقض وجود دارد بنویس؛ وگرنه null",
+    )
+    used_source_ids: list[int] = Field(
+        ...,
+        description="فهرست غیرتکراری post_id اسنادی که دقیقاً در پاسخ استفاده شده‌اند (حداقل ۱ مورد)",
+    )
+
+
