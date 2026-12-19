@@ -273,3 +273,64 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   details summary { cursor: pointer; color: #7dd3fc; font-size: 0.85rem; margin-top: 10px; }
   .small-muted { color: var(--muted); font-size: 0.82rem; }
 </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>دموی زنده Temporal RAG و ممیزی SEO/GEO — مجله بیمه‌دات‌کام</h1>
+      <p class="subtitle">ارائه تیم مهندسی <strong>نوآوران هوش بهشتی (NH3)</strong> • ۱۰۰٪ بومی بدون API خارجی • صرفاً مبتنی بر صفحات عمومی bimeh.com/mag</p>
+    </div>
+    <div id="header-badges"></div>
+  </header>
+
+  <div class="kpi-row" id="kpis"></div>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="tab-rag">۱. پاسخ‌دهی زنده + JSON-LD (۵ کامنت واقعی)</button>
+    <button class="tab-btn" data-tab="tab-audit">۲. ممیزی خودکار تناقض‌های واقعی مجله</button>
+    <button class="tab-btn" data-tab="tab-arch">۳. معماری Sidecar و مدل استقرار بومی</button>
+  </div>
+
+  <div id="tab-rag" class="tab-pane active"></div>
+  <div id="tab-audit" class="tab-pane"></div>
+  <div id="tab-arch" class="tab-pane">
+    <div class="card">
+      <h3 style="margin-top:0">معماری Sidecar ایزوله در کنار زیرساخت فعلی .NET Core / Next.js</h3>
+      <p class="small-muted">بدون تغییر در هسته تولیدی یا اپ اندروید TWA؛ ادغام حداقلی (کمتر از ۲ نفر-روز از تیم بک‌اند) از طریق REST / Webhook قراردادشده با OpenAPI.</p>
+      <div class="arch-flow">
+        <div class="node"><strong>Next.js / PWA / Mag</strong>دریافت کامنت یا جستجو</div>
+        <div class="arrow">←</div>
+        <div class="node"><strong>FastAPI + MCP Gateway</strong>اعتبارسنجی + گاردریل زمان‌مند</div>
+        <div class="arrow">←</div>
+        <div class="node"><strong>Qdrant Vector DB</strong>متادیتای سال اعتبار و تاریخ انقضا</div>
+        <div class="arrow">←</div>
+        <div class="node"><strong>Local LLM (Ollama)</strong>Gemma 3 12B / Qwen3.5-9B</div>
+        <div class="arrow">←</div>
+        <div class="node"><strong>خروجی دوتایی GEO</strong>پاسخ فارسی + JSON-LD FAQPage</div>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h3 style="margin-top:0">چرا این سرویس برای تیم سئو حیاتی است؟</h3>
+        <ul style="padding-right:18px; margin:0; font-size:0.9rem;">
+          <li>پاسخ‌دهی به کامنت‌های تکراری با استناد دقیق و <strong>تاریخ به‌روزرسانی</strong> (جلوگیری از پاسخ‌های کلیشه‌ای).</li>
+          <li>تولید خودکار اسکیمای <code>JSON-LD FAQPage</code> آماده جذب ترافیک در <strong>AI Overviews / GEO</strong>.</li>
+          <li>پایش خودکار مقالات قدیمی برای یافتن <strong>نرخ‌های منقضی ۱۴۰۴</strong> و تناقض‌های عددی میان صفحات.</li>
+          <li>حفظ سیاست ضدتوهم: در پرونده‌های جرحی/بی‌کروکی یا سوالات پنل خصوصی، سیستم به‌جای حدس زدن به پشتیبانی ۰۲۱-۴۳۷۲ ارجاع می‌دهد.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">منطق اقتصادی استقرار (۱۰۰٪ بومی)</h3>
+        <ul style="padding-right:18px; margin:0; font-size:0.9rem;">
+          <li>مناسب اجرا روی سرورهای داخلی (مانا کلود / ایران‌GPU / On-Prem) و مقاوم در برابر قطعی اینترنت بین‌الملل.</li>
+          <li><strong>نکته کلیدی مدل مالی:</strong> استقرار مستقل چت‌بات روی یک GPU اختصاصی ۴۸GB بازگشت سرمایه طولانی‌تری دارد؛ بهترین آرایش، اجرای اشتراکی آن کنار یک پایلوت پرترافیک (مثل <strong>صدور-یار</strong> یا <strong>وصول-یار</strong>) یا استفاده از کارت ۲۴GB / ساعات اداری است.</li>
+          <li>پاک‌سازی کامل تعارض منافع: صفر استفاده از داده/کد کارنامه و محدود به دامنه آریا پرداز رایکا (بیمه‌دات‌کام).</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">کد JSON-LD کپی شد!</div>
+
