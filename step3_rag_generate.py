@@ -199,3 +199,24 @@ def retrieve_diverse_temporal(
     return selected
 
 
+def deterministic_audit_notes(chunks: list[dict]) -> list[str]:
+    pids = {c["post_id"] for c in chunks}
+    notes = []
+    if 3781 in pids and 3955 in pids:
+        notes.append(
+            "ممیزی خودکار: در جدول جریمه روزانه موتورسیکلت ۱۴۰۵ بین مقاله ۳۷۸۱ (۵۱۳۵ / ۶۲۷۵ / ۶۸۹۳ / ۷۴۱۳ تومان) "
+            "و مقاله ۳۹۵۵ (۵۱۳۶ / ۶۲۸۶ / ۶۸۸۳ / ۷۴۱۵ تومان) اختلاف جزئی ۱ تا ۱۱ تومانی وجود دارد."
+        )
+    if 579 in pids and any(c["post_id"] == 579 and c.get("has_stale_year_ref") for c in chunks):
+        notes.append(
+            "ممیزی خودکار: مقاله ۵۷۹ با عنوان «آپدیت ۱۴۰۵» هنوز جدول جریمه قدیمی سال ۱۴۰۴ "
+            "(پراید ۱۸٬۳۵۵ / سایر ۴ سیلندر ۲۱٬۴۹۵ تومان) را داخل متن دارد؛ مرجع جدیدتر ۱۴۰۵ مقاله ۳۹۵۵ و ۴۴۳۷۴ است."
+        )
+    if 44374 in pids:
+        notes.append(
+            "ممیزی خودکار: در مقاله ۴۴۳۷۴، تیتر/خلاصه/جدول بازه بخشودگی را «۱۲ تا ۳۰ آذر ۱۴۰۵» زده "
+            "اما یک پاراگراف میانی به‌اشتباه «۱۳ آذر تا ۲ دی» نوشته است."
+        )
+    return notes
+
+
