@@ -220,3 +220,48 @@ def deterministic_audit_notes(chunks: list[dict]) -> list[str]:
     return notes
 
 
+def build_context_block(chunks: list[dict], amnesty_flag: bool) -> str:
+    blocks = []
+    for idx, ch in enumerate(chunks, 1):
+        exp = ch.get("expires_jalali")
+        exp_note = ""
+        if exp and amnesty_flag:
+            diff = jalali_days_diff(exp, TODAY_JALALI)
+            if diff is not None and diff >= 0:
+                exp_note = f" | وضعیت طرح: فعال تا {exp} ({diff} روز مانده تا پایان مهلت)"
+            elif diff is not None and diff < 0:
+                exp_note = f" | وضعیت طرح: منقضی‌شده در {exp}"
+        stale_flag = " | [هشدار: حاوی ارجاع تاریخی ۱۴۰۲-۱۴۰۴]" if ch.get("has_stale_year_ref") else ""
+        header = (
+            f"=== منبع با شناسه post_id={ch['post_id']} | عنوان: {ch['title']} "
+            f"| بروزرسانی: {ch['modified_jalali']} | سال اعتبار: {ch['effective_year']}"
+            f"{exp_note}{stale_flag} | cta_url={ch['checkout_url']} ==="
+        )
+        blocks.append(f"{header}\n{ch['text']}")
+    return "\n\n".join(blocks)
+
+
+def extract_json_object(raw: str) -> str:
+    cleaned = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL).strip()
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", cleaned, flags=re.DOTALL).strip()
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    return cleaned[start : end + 1] if (start != -1 and end != -1 and end > start) else cleaned
+
+
+def call_ollama_messages(messages: list[dict]) -> CommentAnswer:
+    payload = {
+        "model": OLLAMA_MODEL,
+        "stream": False,
+        "format": CommentAnswer.model_json_schema(),
+        "keep_alive": "15m",
+        "options": {"temperature": 0.05, "num_ctx": 8192},
+        "messages": messages,
+    }
+    resp = requests.post(f"{OLLAMA_HOST}/api/chat", json=payload, timeout=240)
+    if resp.status_code != 200:
+        raise RuntimeError(f"Ollama HTTP {resp.status_code}: {resp.text[:300]}")
+    raw = resp.json().get("message", {}).get("content", "")
+    return CommentAnswer.model_validate_json(extract_json_object(raw))
+
+
