@@ -68,3 +68,42 @@ def is_private_support_topic(comment_text: str) -> bool:
     return any(k in t for k in SUPPORT_KEYWORDS)
 
 
+def gregorian_to_jalali(iso_date: str) -> str:
+    try:
+        gy, gm, gd = map(int, iso_date[:10].split("-"))
+    except Exception:
+        return ""
+    g_d_m = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
+    gy2 = gy + 1 if gm > 2 else gy
+    days = (
+        355666 + (365 * gy) + ((gy2 + 3) // 4) - ((gy2 + 99) // 100)
+        + ((gy2 + 399) // 400) + gd + g_d_m[gm - 1]
+    )
+    jy = -1595 + (33 * (days // 12053))
+    days %= 12053
+    jy += 4 * (days // 1461)
+    days %= 1461
+    if days > 365:
+        jy += (days - 1) // 365
+        days = (days - 1) % 365
+    if days < 186:
+        jm = 1 + (days // 31)
+        jd = 1 + (days % 31)
+    else:
+        jm = 7 + ((days - 186) // 30)
+        jd = 1 + ((days - 186) % 30)
+    return f"{jy:04d}/{jm:02d}/{jd:02d}"
+
+
+def jalali_days_diff(target_jalali: str, base_jalali: str) -> Optional[int]:
+    try:
+        ty, tm, td = map(int, target_jalali.split("/"))
+        by, bm, bd = map(int, base_jalali.split("/"))
+        if ty != by:
+            return None
+        doy = lambda m, d: (m - 1) * 31 + d if m <= 6 else 186 + (m - 7) * 30 + d
+        return doy(tm, td) - doy(bm, bd)
+    except Exception:
+        return None
+
+
