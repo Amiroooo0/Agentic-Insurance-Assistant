@@ -1,0 +1,555 @@
+{
+  "today_jalali": "1405/09/28",
+  "audit_summary": {
+    "total_comments": 34,
+    "dev_count": 10,
+    "eval_count": 24,
+    "thresholds_used": {
+      "t_low": 0.813,
+      "t_high": 0.8682
+    },
+    "domain_distribution": {
+      "motorcycle": 8,
+      "car_body": 9,
+      "car_thirdparty": 9,
+      "health": 5,
+      "general": 3
+    },
+    "intent_distribution": {
+      "delay_penalty_amnesty": 11,
+      "accident_property_claim": 3,
+      "accident_injury_claim": 3,
+      "coverage_and_tariff": 5,
+      "inspection_panel_support": 1,
+      "general_inquiry": 11
+    },
+    "zone_distribution": {
+      "zone_a_confident": 20,
+      "zone_b_gray_zone": 13,
+      "zone_c_abstain": 1
+    },
+    "pre_gate_escalation_count": 5,
+    "pre_gate_escalation_rate": 0.147
+  },
+  "e2e_summary": {
+    "mode": "dev",
+    "model": "gemma3:4b",
+    "evaluated_count": 10,
+    "actions": {
+      "answer": 4,
+      "escalate_no_evidence": 4,
+      "escalate_sensitive_case": 2
+    },
+    "rule_pass_count": 10,
+    "rule_pass_rate": 1.0,
+    "avg_latency_sec": 17.52,
+    "memory_reuse_hits": 3
+  },
+  "audit_rows": [
+    {
+      "comment_id": 168420,
+      "split": "dev",
+      "article_title": "جریمه دیرکرد بیمه موتور سیکلت ۱۴۰۵ را بشناسید و سه سوته پرداخت کنید",
+      "domain_scope": "motorcycle",
+      "intent": "delay_penalty_amnesty",
+      "top_score": 0.9248,
+      "zone": "zone_a_confident",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        3781,
+        44374
+      ]
+    },
+    {
+      "comment_id": 151688,
+      "split": "dev",
+      "article_title": "جریمه دیرکرد بیمه موتور سیکلت ۱۴۰۵ را بشناسید و سه سوته پرداخت کنید",
+      "domain_scope": "motorcycle",
+      "intent": "delay_penalty_amnesty",
+      "top_score": 0.9248,
+      "zone": "zone_a_confident",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        3781,
+        44374
+      ]
+    },
+    {
+      "comment_id": 81584,
+      "split": "dev",
+      "article_title": "روش‌های بازدید بیمه بدنه خودرو | خودتان هم می‌توانید بازدید خودرو را انجام دهید!",
+      "domain_scope": "car_body",
+      "intent": "accident_property_claim",
+      "top_score": 0.8635,
+      "zone": "zone_b_gray_zone",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        5207,
+        37255
+      ]
+    },
+    {
+      "comment_id": 174013,
+      "split": "dev",
+      "article_title": "قانون بیمه شخص ثالث با آخرین اصلاحات + قوانین تصادف 1405",
+      "domain_scope": "car_thirdparty",
+      "intent": "accident_injury_claim",
+      "top_score": 0.9168,
+      "zone": "zone_a_confident",
+      "pre_gate_escalate": true,
+      "pre_gate_reason": "پرونده خسارت جانی یا نبود کروکی نیازمند بررسی کارشناس خسارت و مستندات رسمی (پلیس/اورژانس/پزشکی قانونی) است.",
+      "retrieved_post_ids": [
+        11629,
+        3925,
+        3955
+      ]
+    },
+    {
+      "comment_id": 151557,
+      "split": "dev",
+      "article_title": "جریمه دیرکرد بیمه موتور سیکلت ۱۴۰۵ را بشناسید و سه سوته پرداخت کنید",
+      "domain_scope": "motorcycle",
+      "intent": "delay_penalty_amnesty",
+      "top_score": 0.9248,
+      "zone": "zone_a_confident",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        3781,
+        44374
+      ]
+    },
+    {
+      "comment_id": 144040,
+      "split": "dev",
+      "article_title": "عواقب خطرناک و جبران‌ناپذیر نداشتن بیمه شخص ثالث (آپدیت 1405)",
+      "domain_scope": "car_thirdparty",
+      "intent": "accident_property_claim",
+      "top_score": 0.8718,
+      "zone": "zone_a_confident",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        37255,
+        3925,
+        3955
+      ]
+    },
+    {
+      "comment_id": 141856,
+      "split": "eval",
+      "article_title": "جریمه دیرکرد بیمه موتور سیکلت ۱۴۰۵ را بشناسید و سه سوته پرداخت کنید",
+      "domain_scope": "motorcycle",
+      "intent": "delay_penalty_amnesty",
+      "top_score": 0.9248,
+      "zone": "zone_a_confident",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        3781,
+        44374
+      ]
+    },
+    {
+      "comment_id": 141709,
+      "split": "eval",
+      "article_title": "عواقب خطرناک و جبران‌ناپذیر نداشتن بیمه شخص ثالث (آپدیت 1405)",
+      "domain_scope": "car_thirdparty",
+      "intent": "accident_injury_claim",
+      "top_score": 0.9168,
+      "zone": "zone_a_confident",
+      "pre_gate_escalate": true,
+      "pre_gate_reason": "پرونده خسارت جانی یا نبود کروکی نیازمند بررسی کارشناس خسارت و مستندات رسمی (پلیس/اورژانس/پزشکی قانونی) است.",
+      "retrieved_post_ids": [
+        11629,
+        3925
+      ]
+    },
+    {
+      "comment_id": 179622,
+      "split": "eval",
+      "article_title": "قانون بیمه شخص ثالث با آخرین اصلاحات + قوانین تصادف 1405",
+      "domain_scope": "car_body",
+      "intent": "accident_property_claim",
+      "top_score": 0.8636,
+      "zone": "zone_b_gray_zone",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        579,
+        3343,
+        37255
+      ]
+    },
+    {
+      "comment_id": 170563,
+      "split": "dev",
+      "article_title": "هزینه عمل چشم در بیمه تکمیلی در سال 1405 چگونه محاسبه می‌شود؟",
+      "domain_scope": "health",
+      "intent": "coverage_and_tariff",
+      "top_score": 0.8672,
+      "zone": "zone_b_gray_zone",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        5316
+      ]
+    },
+    {
+      "comment_id": 167707,
+      "split": "dev",
+      "article_title": "جریمه دیرکرد بیمه شخص ثالث ماشین چگونه محاسبه می‌شود؟ (1405)",
+      "domain_scope": "car_thirdparty",
+      "intent": "delay_penalty_amnesty",
+      "top_score": 0.9255,
+      "zone": "zone_a_confident",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        3955,
+        44374
+      ]
+    },
+    {
+      "comment_id": 165296,
+      "split": "dev",
+      "article_title": "روش‌های بازدید بیمه بدنه خودرو | خودتان هم می‌توانید بازدید خودرو را انجام دهید!",
+      "domain_scope": "car_body",
+      "intent": "inspection_panel_support",
+      "top_score": 0.9114,
+      "zone": "zone_a_confident",
+      "pre_gate_escalate": true,
+      "pre_gate_reason": "جزئیات پنل خصوصی کاربری در مقالات عمومی مجله مستند نیست و نیازمند پیگیری پشتیبانی ۰۲۱-۴۳۷۲ است.",
+      "retrieved_post_ids": [
+        5207
+      ]
+    },
+    {
+      "comment_id": 158131,
+      "split": "eval",
+      "article_title": "عواقب خطرناک و جبران‌ناپذیر نداشتن بیمه شخص ثالث (آپدیت 1405)",
+      "domain_scope": "car_thirdparty",
+      "intent": "delay_penalty_amnesty",
+      "top_score": 0.9255,
+      "zone": "zone_a_confident",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        3955,
+        44374
+      ]
+    },
+    {
+      "comment_id": 150798,
+      "split": "eval",
+      "article_title": "جریمه دیرکرد بیمه شخص ثالث ماشین چگونه محاسبه می‌شود؟ (1405)",
+      "domain_scope": "car_thirdparty",
+      "intent": "delay_penalty_amnesty",
+      "top_score": 0.9255,
+      "zone": "zone_a_confident",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        3955,
+        44374
+      ]
+    },
+    {
+      "comment_id": 144769,
+      "split": "eval",
+      "article_title": "عواقب خطرناک و جبران‌ناپذیر نداشتن بیمه شخص ثالث (آپدیت 1405)",
+      "domain_scope": "motorcycle",
+      "intent": "accident_injury_claim",
+      "top_score": 0.9168,
+      "zone": "zone_a_confident",
+      "pre_gate_escalate": true,
+      "pre_gate_reason": "پرونده خسارت جانی یا نبود کروکی نیازمند بررسی کارشناس خسارت و مستندات رسمی (پلیس/اورژانس/پزشکی قانونی) است.",
+      "retrieved_post_ids": [
+        11629,
+        3925
+      ]
+    },
+    {
+      "comment_id": 61128,
+      "split": "eval",
+      "article_title": "روش‌های بازدید بیمه بدنه خودرو | خودتان هم می‌توانید بازدید خودرو را انجام دهید!",
+      "domain_scope": "car_body",
+      "intent": "general_inquiry",
+      "top_score": 0.8586,
+      "zone": "zone_b_gray_zone",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        3343,
+        5207
+      ]
+    },
+    {
+      "comment_id": 180793,
+      "split": "dev",
+      "article_title": "",
+      "domain_scope": "general",
+      "intent": "coverage_and_tariff",
+      "top_score": 0.8514,
+      "zone": "zone_b_gray_zone",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        5037,
+        3522
+      ]
+    },
+    {
+      "comment_id": 174333,
+      "split": "eval",
+      "article_title": "جدول تعهدات بیمه تکمیلی دانا 1405",
+      "domain_scope": "health",
+      "intent": "coverage_and_tariff",
+      "top_score": 0.8344,
+      "zone": "zone_b_gray_zone",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        23453,
+        3522
+      ]
+    },
+    {
+      "comment_id": 172927,
+      "split": "eval",
+      "article_title": "جدول تعهدات بیمه تکمیلی دانا 1405",
+      "domain_scope": "health",
+      "intent": "general_inquiry",
+      "top_score": 0.8165,
+      "zone": "zone_b_gray_zone",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        23453,
+        3522
+      ]
+    },
+    {
+      "comment_id": 170320,
+      "split": "eval",
+      "article_title": "هزینه عمل چشم در بیمه تکمیلی در سال 1405 چگونه محاسبه می‌شود؟",
+      "domain_scope": "health",
+      "intent": "coverage_and_tariff",
+      "top_score": 0.8562,
+      "zone": "zone_b_gray_zone",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        5316
+      ]
+    },
+    {
+      "comment_id": 153439,
+      "split": "eval",
+      "article_title": "جریمه دیرکرد بیمه موتور سیکلت ۱۴۰۵ را بشناسید و سه سوته پرداخت کنید",
+      "domain_scope": "motorcycle",
+      "intent": "delay_penalty_amnesty",
+      "top_score": 0.9248,
+      "zone": "zone_a_confident",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        3781,
+        44374
+      ]
+    },
+    {
+      "comment_id": 152800,
+      "split": "eval",
+      "article_title": "جریمه دیرکرد بیمه موتور سیکلت ۱۴۰۵ را بشناسید و سه سوته پرداخت کنید",
+      "domain_scope": "motorcycle",
+      "intent": "delay_penalty_amnesty",
+      "top_score": 0.9248,
+      "zone": "zone_a_confident",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        3781,
+        44374
+      ]
+    },
+    {
+      "comment_id": 148613,
+      "split": "eval",
+      "article_title": "جریمه دیرکرد بیمه شخص ثالث ماشین چگونه محاسبه می‌شود؟ (1405)",
+      "domain_scope": "car_thirdparty",
+      "intent": "general_inquiry",
+      "top_score": 0.8423,
+      "zone": "zone_b_gray_zone",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        44374,
+        37255
+      ]
+    },
+    {
+      "comment_id": 147859,
+      "split": "eval",
+      "article_title": "جریمه دیرکرد بیمه شخص ثالث ماشین چگونه محاسبه می‌شود؟ (1405)",
+      "domain_scope": "car_thirdparty",
+      "intent": "delay_penalty_amnesty",
+      "top_score": 0.9255,
+      "zone": "zone_a_confident",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        3955,
+        44374
+      ]
+    },
+    {
+      "comment_id": 146297,
+      "split": "eval",
+      "article_title": "جریمه دیرکرد بیمه شخص ثالث ماشین چگونه محاسبه می‌شود؟ (1405)",
+      "domain_scope": "car_thirdparty",
+      "intent": "general_inquiry",
+      "top_score": 0.8624,
+      "zone": "zone_b_gray_zone",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        44374,
+        3925,
+        3955
+      ]
+    },
+    {
+      "comment_id": 81445,
+      "split": "eval",
+      "article_title": "روش‌های بازدید بیمه بدنه خودرو | خودتان هم می‌توانید بازدید خودرو را انجام دهید!",
+      "domain_scope": "car_body",
+      "intent": "general_inquiry",
+      "top_score": 0.8867,
+      "zone": "zone_a_confident",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        5207
+      ]
+    },
+    {
+      "comment_id": 68271,
+      "split": "eval",
+      "article_title": "روش‌های بازدید بیمه بدنه خودرو | خودتان هم می‌توانید بازدید خودرو را انجام دهید!",
+      "domain_scope": "car_body",
+      "intent": "general_inquiry",
+      "top_score": 0.8775,
+      "zone": "zone_a_confident",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        5207
+      ]
+    },
+    {
+      "comment_id": 173312,
+      "split": "eval",
+      "article_title": "هزینه عمل چشم در بیمه تکمیلی در سال 1405 چگونه محاسبه می‌شود؟",
+      "domain_scope": "health",
+      "intent": "coverage_and_tariff",
+      "top_score": 0.8844,
+      "zone": "zone_a_confident",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        5316
+      ]
+    },
+    {
+      "comment_id": 153551,
+      "split": "eval",
+      "article_title": "جریمه دیرکرد بیمه موتور سیکلت ۱۴۰۵ را بشناسید و سه سوته پرداخت کنید",
+      "domain_scope": "motorcycle",
+      "intent": "delay_penalty_amnesty",
+      "top_score": 0.9248,
+      "zone": "zone_a_confident",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        3781,
+        44374
+      ]
+    },
+    {
+      "comment_id": 149886,
+      "split": "eval",
+      "article_title": "روش‌های بازدید بیمه بدنه خودرو | خودتان هم می‌توانید بازدید خودرو را انجام دهید!",
+      "domain_scope": "car_body",
+      "intent": "general_inquiry",
+      "top_score": 0.8156,
+      "zone": "zone_b_gray_zone",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        5207,
+        4183
+      ]
+    },
+    {
+      "comment_id": 105293,
+      "split": "eval",
+      "article_title": "روش‌های بازدید بیمه بدنه خودرو | خودتان هم می‌توانید بازدید خودرو را انجام دهید!",
+      "domain_scope": "car_body",
+      "intent": "general_inquiry",
+      "top_score": 0.9102,
+      "zone": "zone_a_confident",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        5207
+      ]
+    },
+    {
+      "comment_id": 88218,
+      "split": "eval",
+      "article_title": "روش‌های بازدید بیمه بدنه خودرو | خودتان هم می‌توانید بازدید خودرو را انجام دهید!",
+      "domain_scope": "car_body",
+      "intent": "general_inquiry",
+      "top_score": 0.0,
+      "zone": "zone_c_abstain",
+      "pre_gate_escalate": true,
+      "pre_gate_reason": "مستند کافی با تطابق بالا در پایگاه دانش عمومی یافت نشد؛ برای جلوگیری از پاسخ غیردقیق به کارشناس ارجاع شد.",
+      "retrieved_post_ids": []
+    },
+    {
+      "comment_id": 180951,
+      "split": "eval",
+      "article_title": "",
+      "domain_scope": "general",
+      "intent": "general_inquiry",
+      "top_score": 0.8613,
+      "zone": "zone_b_gray_zone",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        5037,
+        3522
+      ]
+    },
+    {
+      "comment_id": 180895,
+      "split": "eval",
+      "article_title": "",
+      "domain_scope": "general",
+      "intent": "general_inquiry",
+      "top_score": 0.8214,
+      "zone": "zone_b_gray_zone",
+      "pre_gate_escalate": false,
+      "pre_gate_reason": null,
+      "retrieved_post_ids": [
+        37255,
+        44374,
+        4183
+      ]
+    }
+  ]
+}
