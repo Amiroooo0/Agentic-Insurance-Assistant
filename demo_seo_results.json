@@ -1,0 +1,359 @@
+[
+  {
+    "comment_id": 168420,
+    "comment_date_jalali": "1405/07/09",
+    "comment_article_title": "جریمه دیرکرد بیمه موتور سیکلت ۱۴۰۵ را بشناسید و سه سوته پرداخت کنید",
+    "comment_article_url": "https://bimeh.com/mag/motorcycle-insurance-delay-fines/",
+    "comment_text": "سلام\nمن از زمان بخشودگی جرایم بیمه موتور سیکلت دیر مطلع شدم . آیا احتمال تمدید یا تعیین مهلت دوباره در ایام پیش رو هست ؟",
+    "latency_sec": 45.7,
+    "attempts": 1,
+    "model": "gemma3:4b",
+    "retrieved_post_ids": [
+      3781,
+      3955,
+      44374
+    ],
+    "output": {
+      "faq_question_fa": "آیا امکان تمدید بیمه موتور سیکلت در زمان بخشودگی جریمه دیرکرد وجود دارد؟",
+      "answer_fa": "بله، با توجه به اطلاعیه بیمه دات کام، امکان تمدید بیمه موتور سیکلت در زمان بخشودگی جریمه دیرکرد (از ۱۲ تا ۳۰ آذر ۱۴۰۵) وجود دارد. برای تمدید، باید بیمه‌نامه یک‌ساله خریداری کنید.",
+      "temporal_status": "time_sensitive_active_offer",
+      "effective_date_note_fa": "مهلت بخشودگی جریمه دیرکرد بیمه شخص ثالث موتور سیکلت تا پایان ۳۰ آذر ۱۴۰۵ تمدید شده است.",
+      "recommended_cta_label_fa": "خرید اقساطی بیمه شخص ثالث",
+      "recommended_checkout_url": "https://bimeh.com/installment/thirdparty",
+      "confidence": "high",
+      "needs_human_escalation": false,
+      "data_quality_warning_fa": "تضاد در اطلاعات مربوط به بازه بخشودگی جرایم (۱۲ تا ۳۰ آذر ۱۴۰۵) در منابع مختلف وجود دارد. نرخ معتبر ۱۴۰۵، بخشودگی تا پایان ۳۰ آذر است. | ممیزی خودکار: در جدول جریمه روزانه موتورسیکلت ۱۴۰۵ بین مقاله ۳۷۸۱ (۵۱۳۵ / ۶۲۷۵ / ۶۸۹۳ / ۷۴۱۳ تومان) و مقاله ۳۹۵۵ (۵۱۳۶ / ۶۲۸۶ / ۶۸۸۳ / ۷۴۱۵ تومان) اختلاف جزئی ۱ تا ۱۱ تومانی وجود دارد. | ممیزی خودکار: در مقاله ۴۴۳۷۴، تیتر/خلاصه/جدول بازه بخشودگی را «۱۲ تا ۳۰ آذر ۱۴۰۵» زده اما یک پاراگراف میانی به‌اشتباه «۱۳ آذر تا ۲ دی» نوشته است.",
+      "used_source_ids": [
+        3781,
+        3955,
+        44374
+      ]
+    },
+    "sources": [
+      {
+        "post_id": 3781,
+        "title": "جریمه دیرکرد بیمه موتور سیکلت ۱۴۰۵ را بشناسید و سه سوته پرداخت کنید",
+        "url": "https://bimeh.com/mag/motorcycle-insurance-delay-fines/",
+        "modified_jalali": "1405/09/14",
+        "effective_year": "1405"
+      },
+      {
+        "post_id": 3955,
+        "title": "جریمه دیرکرد بیمه شخص ثالث ماشین چگونه محاسبه می‌شود؟ (1405)",
+        "url": "https://bimeh.com/mag/delay-penalty-of-third-party-insurance-extension/",
+        "modified_jalali": "1405/09/16",
+        "effective_year": "1405"
+      },
+      {
+        "post_id": 44374,
+        "title": "جریمه دیرکرد بیمه شخص ثالث صفر شد؛ ۱۹ روز فرصت برای خرید بیمه بدون جریمه",
+        "url": "https://bimeh.com/mag/forgiveness-azar-1405/",
+        "modified_jalali": "1405/09/14",
+        "effective_year": "1405"
+      }
+    ],
+    "json_ld_faq": {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "آیا امکان تمدید بیمه موتور سیکلت در زمان بخشودگی جریمه دیرکرد وجود دارد؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "بله، با توجه به اطلاعیه بیمه دات کام، امکان تمدید بیمه موتور سیکلت در زمان بخشودگی جریمه دیرکرد (از ۱۲ تا ۳۰ آذر ۱۴۰۵) وجود دارد. برای تمدید، باید بیمه‌نامه یک‌ساله خریداری کنید. (آخرین بروزرسانی مرجع: 1405/09/14)\nلینک مرتبط: https://bimeh.com/installment/thirdparty",
+            "dateModified": "2026-12-19",
+            "url": "https://bimeh.com/mag/motorcycle-insurance-delay-fines/"
+          }
+        }
+      ]
+    },
+    "validation_warnings": []
+  },
+  {
+    "comment_id": 151557,
+    "comment_date_jalali": "1405/02/29",
+    "comment_article_title": "جریمه دیرکرد بیمه موتور سیکلت ۱۴۰۵ را بشناسید و سه سوته پرداخت کنید",
+    "comment_article_url": "https://bimeh.com/mag/motorcycle-insurance-delay-fines/",
+    "comment_text": "سلام وقتتون بخیر من موتورم از سال 98 تا الان بیمه نشده جریمه دیرکرد آن چقدر میشه ؟",
+    "latency_sec": 64.59,
+    "attempts": 2,
+    "model": "gemma3:4b",
+    "retrieved_post_ids": [
+      3781,
+      3955,
+      11609,
+      3925
+    ],
+    "output": {
+      "faq_question_fa": "چقدر جریمه دیرکرد بیمه موتور سیکلت در سال ۱۴۰۵ است؟",
+      "answer_fa": "طبق قوانین بیمه مرکزی، جریمه دیرکرد بیمه شخص ثالث موتور سیکلت تا حداکثر ۳۶۵ روز اعمال می‌شود. مبلغ این جریمه بر اساس نرخ پایه بیمه شخص ثالث در هر سال متفاوت است. به عنوان مثال، اگر نرخ پایه قیمت بیمه موتور شما 3 میلیون و 650 هزار تومان باشد، جریمه دیرکرد آن به ازای هر یک روز تأخیر، از تقسیم این عدد بر 365 بدست می‌آید که معادل 10 هزار تومان خواهد بود. جدول زیر میزان جریمه دیرکرد برای انواع موتور سیکلت‌ها را نشان می‌دهد:",
+      "temporal_status": "time_sensitive_active_offer",
+      "effective_date_note_fa": "این طرح بخشودگی تا 30 آذر 1405 فعال است.",
+      "recommended_cta_label_fa": "خرید بیمه شخص ثالث",
+      "recommended_checkout_url": "https://bimeh.com/thirdparty",
+      "confidence": "low",
+      "needs_human_escalation": true,
+      "data_quality_warning_fa": "ممیزی خودکار: در جدول جریمه روزانه موتورسیکلت ۱۴۰۵ بین مقاله ۳۷۸۱ (۵۱۳۵ / ۶۲۷۵ / ۶۸۹۳ / ۷۴۱۳ تومان) و مقاله ۳۹۵۵ (۵۱۳۶ / ۶۲۸۶ / ۶۸۸۳ / ۷۴۱۵ تومان) اختلاف جزئی ۱ تا ۱۱ تومانی وجود دارد.",
+      "used_source_ids": [
+        3781,
+        3955,
+        11609
+      ]
+    },
+    "sources": [
+      {
+        "post_id": 3781,
+        "title": "جریمه دیرکرد بیمه موتور سیکلت ۱۴۰۵ را بشناسید و سه سوته پرداخت کنید",
+        "url": "https://bimeh.com/mag/motorcycle-insurance-delay-fines/",
+        "modified_jalali": "1405/09/14",
+        "effective_year": "1405"
+      },
+      {
+        "post_id": 3955,
+        "title": "جریمه دیرکرد بیمه شخص ثالث ماشین چگونه محاسبه می‌شود؟ (1405)",
+        "url": "https://bimeh.com/mag/delay-penalty-of-third-party-insurance-extension/",
+        "modified_jalali": "1405/09/16",
+        "effective_year": "1405"
+      },
+      {
+        "post_id": 11609,
+        "title": "پوشش‌های بیمه راکب موتور سیکلت چیست؟ + مشاوره رایگان (پاییز 1405)",
+        "url": "https://bimeh.com/mag/motorcycle-passenger-insurance/",
+        "modified_jalali": "1405/08/25",
+        "effective_year": "1405"
+      }
+    ],
+    "json_ld_faq": {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "چقدر جریمه دیرکرد بیمه موتور سیکلت در سال ۱۴۰۵ است؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "طبق قوانین بیمه مرکزی، جریمه دیرکرد بیمه شخص ثالث موتور سیکلت تا حداکثر ۳۶۵ روز اعمال می‌شود. مبلغ این جریمه بر اساس نرخ پایه بیمه شخص ثالث در هر سال متفاوت است. به عنوان مثال، اگر نرخ پایه قیمت بیمه موتور شما 3 میلیون و 650 هزار تومان باشد، جریمه دیرکرد آن به ازای هر یک روز تأخیر، از تقسیم این عدد بر 365 بدست می‌آید که معادل 10 هزار تومان خواهد بود. جدول زیر میزان جریمه دیرکرد برای انواع موتور سیکلت‌ها را نشان می‌دهد: (آخرین بروزرسانی مرجع: 1405/09/14)\nلینک مرتبط: https://bimeh.com/thirdparty",
+            "dateModified": "2026-12-19",
+            "url": "https://bimeh.com/mag/motorcycle-insurance-delay-fines/"
+          }
+        }
+      ]
+    },
+    "validation_warnings": []
+  },
+  {
+    "comment_id": 167707,
+    "comment_date_jalali": "1405/07/06",
+    "comment_article_title": "جریمه دیرکرد بیمه شخص ثالث ماشین چگونه محاسبه می‌شود؟ (1405)",
+    "comment_article_url": "https://bimeh.com/mag/delay-penalty-of-third-party-insurance-extension/",
+    "comment_text": "سلام عرض ادب خسته نباشین میخاستم ببینم ماشینم خراب شده بود داخل پارکینگ خونمون بعد دو نیم سال دوباره درستش کردم و فهمیدم که 2سال بیمه اش تمام شده الان چطوری میشه جریمه چطوری محاسبه میشه و باید چه کاری انجام بدم ممنون میشم جواب بدید لطف میکنید",
+    "latency_sec": 75.4,
+    "attempts": 2,
+    "model": "gemma3:4b",
+    "retrieved_post_ids": [
+      3955,
+      44374,
+      3781,
+      3925
+    ],
+    "output": {
+      "faq_question_fa": "چگونه جریمه دیرکرد بیمه شخص ثالث خودروی من محاسبه می‌شود؟",
+      "answer_fa": "جریمه دیرکرد بیمه شخص ثالث خودروی شما بر اساس فرمول زیر محاسبه می‌شود: جریمه روزانه = حق بیمه پایه سالانه بدون تخفیف ÷ 365. مبلغ کل جریمه دیرکرد = جریمه روزانه × تعداد روزهای دیرکرد (حداکثر 365 روز). با این حال، طرح بخشودگی ۱۰۰٪ جریمه دیرکرد شخص ثالث از ۱۲ تا ۳۰ آذر ۱۴۰۵ فعال است (مشروط به خرید بیمه‌نامه یک‌ساله؛ و پارکینگ منزل یا خرابی خودرو معافیت نمی‌آورد). جریمه دیرکرد حداکثر ۳۶۵ روز است. برای جلوگیری از چنین مشکلاتی، توصیه می‌شود در تمدید بیمه‌نامه شخص ثالث دقت کافی داشته باشید و مدارک تمدید و پرداخت را به درستی نگهداری کنید.",
+      "temporal_status": "time_sensitive_active_offer",
+      "effective_date_note_fa": "طرح بخشودگی جریمه دیرکرد بیمه شخص ثالث تا 30 آذر 1405 فعال است.",
+      "recommended_cta_label_fa": "خرید بیمه شخص ثالث",
+      "recommended_checkout_url": "https://bimeh.com/thirdparty",
+      "confidence": "low",
+      "needs_human_escalation": true,
+      "data_quality_warning_fa": "ممیزی خودکار: در جدول جریمه روزانه موتورسیکلت ۱۴۰۵ بین مقاله ۳۷۸۱ (۵۱۳۵ / ۶۲۷۵ / ۶۸۹۳ / ۷۴۱۳ تومان) و مقاله ۳۹۵۵ (۵۱۳۶ / ۶۲۸۶ / ۶۸۸۳ / ۷۴۱۵ تومان) اختلاف جزئی ۱ تا ۱۱ تومانی وجود دارد. | ممیزی خودکار: در مقاله ۴۴۳۷۴، تیتر/خلاصه/جدول بازه بخشودگی را «۱۲ تا ۳۰ آذر ۱۴۰۵» زده اما یک پاراگراف میانی به‌اشتباه «۱۳ آذر تا ۲ دی» نوشته است.",
+      "used_source_ids": [
+        3955,
+        44374,
+        3781
+      ]
+    },
+    "sources": [
+      {
+        "post_id": 3955,
+        "title": "جریمه دیرکرد بیمه شخص ثالث ماشین چگونه محاسبه می‌شود؟ (1405)",
+        "url": "https://bimeh.com/mag/delay-penalty-of-third-party-insurance-extension/",
+        "modified_jalali": "1405/09/16",
+        "effective_year": "1405"
+      },
+      {
+        "post_id": 44374,
+        "title": "جریمه دیرکرد بیمه شخص ثالث صفر شد؛ ۱۹ روز فرصت برای خرید بیمه بدون جریمه",
+        "url": "https://bimeh.com/mag/forgiveness-azar-1405/",
+        "modified_jalali": "1405/09/14",
+        "effective_year": "1405"
+      },
+      {
+        "post_id": 3781,
+        "title": "جریمه دیرکرد بیمه موتور سیکلت ۱۴۰۵ را بشناسید و سه سوته پرداخت کنید",
+        "url": "https://bimeh.com/mag/motorcycle-insurance-delay-fines/",
+        "modified_jalali": "1405/09/14",
+        "effective_year": "1405"
+      }
+    ],
+    "json_ld_faq": {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "چگونه جریمه دیرکرد بیمه شخص ثالث خودروی من محاسبه می‌شود؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "جریمه دیرکرد بیمه شخص ثالث خودروی شما بر اساس فرمول زیر محاسبه می‌شود: جریمه روزانه = حق بیمه پایه سالانه بدون تخفیف ÷ 365. مبلغ کل جریمه دیرکرد = جریمه روزانه × تعداد روزهای دیرکرد (حداکثر 365 روز). با این حال، طرح بخشودگی ۱۰۰٪ جریمه دیرکرد شخص ثالث از ۱۲ تا ۳۰ آذر ۱۴۰۵ فعال است (مشروط به خرید بیمه‌نامه یک‌ساله؛ و پارکینگ منزل یا خرابی خودرو معافیت نمی‌آورد). جریمه دیرکرد حداکثر ۳۶۵ روز است. برای جلوگیری از چنین مشکلاتی، توصیه می‌شود در تمدید بیمه‌نامه شخص ثالث دقت کافی داشته باشید و مدارک تمدید و پرداخت را به درستی نگهداری کنید. (آخرین بروزرسانی مرجع: 1405/09/16)\nلینک مرتبط: https://bimeh.com/thirdparty",
+            "dateModified": "2026-12-19",
+            "url": "https://bimeh.com/mag/delay-penalty-of-third-party-insurance-extension/"
+          }
+        }
+      ]
+    },
+    "validation_warnings": []
+  },
+  {
+    "comment_id": 174013,
+    "comment_date_jalali": "1405/08/08",
+    "comment_article_title": "قانون بیمه شخص ثالث با آخرین اصلاحات + قوانین تصادف 1405",
+    "comment_article_url": "https://bimeh.com/mag/new-thirdparty-insurance-laws/",
+    "comment_text": "باسلام . من هفته پیش باماشین شخصی از جاده منحرف شدم و به بلوار وسط جاده تصادف کردم خسارت ماشین که هیچ . خودم بینی و یک مهره گردنم دچار شکستگی شده در زمان تصادف که حال خودم خوب نبود کروکی چیزی ندارم .میخواستم ببینم از بیمه ثالث راننده میتونم خسارت دیه تقاضا کنم یک هفته گذشته . ممنون میشم راهنمایی کنید",
+    "latency_sec": 25.09,
+    "attempts": 1,
+    "model": "gemma3:4b",
+    "retrieved_post_ids": [
+      3925,
+      37255,
+      579
+    ],
+    "output": {
+      "faq_question_fa": "اگر در تصادف آسیب جانی دیده باشم، چگونه می‌توانم از بیمه شخص ثالث استفاده کنم؟",
+      "answer_fa": "در صورت آسیب جانی به خود (مانند شکستگی بینی یا مهره گردن) در تصادف، می‌توانید از بیمه شخص ثالث راننده مقصر برای جبران هزینه‌های درمان، دیه و سایر هزینه‌های مرتبط استفاده کنید. بیمه حوادث راننده نیز در این شرایط پوشش می‌دهد. برای استفاده از این پوشش‌ها، نیاز به ارائه مدارک پزشکی و گزارش‌های مربوطه دارید. در صورت عدم وجود کروکی، پیگیری قضایی و کارشناسی می‌تواند به شما کمک کند.",
+      "temporal_status": "needs_human_followup",
+      "effective_date_note_fa": "",
+      "recommended_cta_label_fa": "خرید اقساطی بیمه شخص ثالث",
+      "recommended_checkout_url": "https://bimeh.com/installment/thirdparty",
+      "confidence": "medium",
+      "needs_human_escalation": true,
+      "data_quality_warning_fa": null,
+      "used_source_ids": [
+        3925,
+        37255,
+        579
+      ]
+    },
+    "sources": [
+      {
+        "post_id": 3925,
+        "title": "قانون بیمه شخص ثالث با آخرین اصلاحات + قوانین تصادف 1405",
+        "url": "https://bimeh.com/mag/new-thirdparty-insurance-laws/",
+        "modified_jalali": "1405/09/14",
+        "effective_year": "1405"
+      },
+      {
+        "post_id": 37255,
+        "title": "بعد از تصادف چگونه از بیمه استفاده کنیم؟ شرایط، مدارک، مراحل و نکات مهم",
+        "url": "https://bimeh.com/mag/third-party-insurance-guide/",
+        "modified_jalali": "1405/09/22",
+        "effective_year": "1405"
+      },
+      {
+        "post_id": 579,
+        "title": "عواقب خطرناک و جبران‌ناپذیر نداشتن بیمه شخص ثالث (آپدیت 1405)",
+        "url": "https://bimeh.com/mag/%d9%86%d8%af%d8%a7%d8%b4%d8%aa%d9%86-%d8%a8%db%8c%d9%85%db%80-%d8%b4%d8%ae%d8%b5-%d8%ab%d8%a7%d9%84%d8%ab-%da%86%d9%87-%d9%85%d8%b4%da%a9%d9%84%d8%a7%d8%aa%db%8c-%d8%a8%d8%b1%d8%a7%db%8c-%d8%a7%d9%81/",
+        "modified_jalali": "1405/09/14",
+        "effective_year": "1405"
+      }
+    ],
+    "json_ld_faq": {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "اگر در تصادف آسیب جانی دیده باشم، چگونه می‌توانم از بیمه شخص ثالث استفاده کنم؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "در صورت آسیب جانی به خود (مانند شکستگی بینی یا مهره گردن) در تصادف، می‌توانید از بیمه شخص ثالث راننده مقصر برای جبران هزینه‌های درمان، دیه و سایر هزینه‌های مرتبط استفاده کنید. بیمه حوادث راننده نیز در این شرایط پوشش می‌دهد. برای استفاده از این پوشش‌ها، نیاز به ارائه مدارک پزشکی و گزارش‌های مربوطه دارید. در صورت عدم وجود کروکی، پیگیری قضایی و کارشناسی می‌تواند به شما کمک کند. (آخرین بروزرسانی مرجع: 1405/09/14)\nلینک مرتبط: https://bimeh.com/installment/thirdparty",
+            "dateModified": "2026-12-19",
+            "url": "https://bimeh.com/mag/new-thirdparty-insurance-laws/"
+          }
+        }
+      ]
+    },
+    "validation_warnings": []
+  },
+  {
+    "comment_id": 165296,
+    "comment_date_jalali": "1405/06/20",
+    "comment_article_title": "روش‌های بازدید بیمه بدنه خودرو | خودتان هم می‌توانید بازدید خودرو را انجام دهید!",
+    "comment_article_url": "https://bimeh.com/mag/inspection-for-car-body-insurance-issuance/",
+    "comment_text": "سلام میشه بگین عکس های که آنلاین بازدید مشتری انجام شده چطوری مشاهده کنم میخواستم اون عکس ها رو ببینم",
+    "latency_sec": 19.08,
+    "attempts": 1,
+    "model": "gemma3:4b",
+    "retrieved_post_ids": [
+      5207,
+      37255,
+      3343
+    ],
+    "output": {
+      "faq_question_fa": "چگونه می‌توانم عکس‌های ارسالی برای بازدید آنلاین بیمه بدنه را مشاهده کنم؟",
+      "answer_fa": "در راهنمای عمومی مجله ذکر نشده که چگونه می‌توانید عکس‌های خصوصی آپلودشده در پنل کاربری خود را مشاهده کنید. لطفاً برای دریافت راهنمایی بیشتر با پشتیبانی شبانه‌روزی ۰۲۱-۴۳۷۲ تماس بگیرید.",
+      "temporal_status": "current_1405",
+      "effective_date_note_fa": "",
+      "recommended_cta_label_fa": "تماس با پشتیبانی",
+      "recommended_checkout_url": "https://bimeh.com/contact",
+      "confidence": "low",
+      "needs_human_escalation": true,
+      "data_quality_warning_fa": null,
+      "used_source_ids": [
+        5207,
+        37255,
+        3343
+      ]
+    },
+    "sources": [
+      {
+        "post_id": 5207,
+        "title": "روش‌های بازدید بیمه بدنه خودرو | خودتان هم می‌توانید بازدید خودرو را انجام دهید!",
+        "url": "https://bimeh.com/mag/inspection-for-car-body-insurance-issuance/",
+        "modified_jalali": "1405/08/25",
+        "effective_year": "1405"
+      },
+      {
+        "post_id": 37255,
+        "title": "بعد از تصادف چگونه از بیمه استفاده کنیم؟ شرایط، مدارک، مراحل و نکات مهم",
+        "url": "https://bimeh.com/mag/third-party-insurance-guide/",
+        "modified_jalali": "1405/09/22",
+        "effective_year": "1405"
+      },
+      {
+        "post_id": 3343,
+        "title": "بیمه بدنه خودرو صفر را چگونه بخریم؟ پوشش‌های بیمه بدنه ماشین صفر",
+        "url": "https://bimeh.com/mag/new-car-body-insurance/",
+        "modified_jalali": "1405/07/21",
+        "effective_year": "1405"
+      }
+    ],
+    "json_ld_faq": {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "چگونه می‌توانم عکس‌های ارسالی برای بازدید آنلاین بیمه بدنه را مشاهده کنم؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "در راهنمای عمومی مجله ذکر نشده که چگونه می‌توانید عکس‌های خصوصی آپلودشده در پنل کاربری خود را مشاهده کنید. لطفاً برای دریافت راهنمایی بیشتر با پشتیبانی شبانه‌روزی ۰۲۱-۴۳۷۲ تماس بگیرید. (آخرین بروزرسانی مرجع: 1405/08/25)\nلینک مرتبط: https://bimeh.com/contact",
+            "dateModified": "2026-12-19",
+            "url": "https://bimeh.com/mag/inspection-for-car-body-insurance-issuance/"
+          }
+        }
+      ]
+    },
+    "validation_warnings": []
+  }
+]
