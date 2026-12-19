@@ -49,3 +49,19 @@ def classify_article(title: str, url: str) -> str:
         return "regulatory_guide"
     return "service_guide"
 
+def map_checkout_cta(title: str, url: str) -> tuple[str, str]:
+    t = title
+    if "بدنه" in t and ("بازدید" in t or "بیمه بدنه" in t):
+        return "https://bimeh.com/body", "استعلام و خرید آنلاین بیمه بدنه"
+    if "موتور" in t:
+        return "https://bimeh.com/motorcycle", "استعلام و خرید بیمه شخص ثالث موتورسیکلت"
+    if any(k in t for k in ("تکمیلی", "درمان", "چشم", "دانا")):
+        return "https://bimeh.com/health", "مقایسه و خرید بیمه درمان تکمیلی"
+    if "اقساط" in t or "قسط" in t:
+        return "https://bimeh.com/installment/thirdparty", "خرید اقساطی بیمه شخص ثالث"
+    if "آتش" in t:
+        return "https://bimeh.com/fire", "استعلام و خرید بیمه آتش‌سوزی"
+    if "استعلام" in t and "کروکی" not in t and "مالیات" not in t:
+        return "https://bimeh.com/sanhab-inquiry", "استعلام اصالت بیمه‌نامه از سنهاب"
+    return "https://bimeh.com/thirdparty", "استعلام و خرید آنلاین بیمه شخص ثالث"
+
