@@ -39,3 +39,13 @@ def gregorian_to_jalali(iso_date: str) -> str:
         jd = 1 + ((days - 186) % 30)
     return f"{jy:04d}/{jm:02d}/{jd:02d}"
 
+def classify_article(title: str, url: str) -> str:
+    u = url.lower()
+    if ("/claim-iran-" in u and "mobile" not in u and "tracking" not in u) or "/agent-iran-" in u:
+        return "branch_directory"
+    if any(k in title for k in ("مراکز پرداخت خسارت", "شعب پرداخت خسارت", "شعب و نمایندگی", "جدول کامل شعب")):
+        return "branch_directory"
+    if any(k in title for k in ("قانون", "بخشنامه", "دستور جدید", "دیه", "کروکی", "بخشودگی", "دیرکرد", "راننده‌محور", "گواهینامه", "تعهدات", "تکمیلی", "مشاغل آزاد", "بازدید", "انتقال", "عواقب")):
+        return "regulatory_guide"
+    return "service_guide"
+
