@@ -81,3 +81,19 @@ def detect_expiry_jalali(title: str, text: str) -> str | None:
         return "1405/09/30"
     return None
 
+def clean_and_chunk(content: str, max_chars: int = 850, overlap_lines: int = 2) -> list[str]:
+    drop_exact = {"فهرست مطالب", "Toggle"}
+    lines = [ln.strip() for ln in (content or "").splitlines() if ln.strip() and ln.strip() not in drop_exact]
+    chunks, buf, buf_len = [], [], 0
+    for ln in lines:
+        if buf_len + len(ln) > max_chars and buf:
+            chunks.append("\n".join(buf))
+            tail = buf[-overlap_lines:] if overlap_lines > 0 else []
+            buf = list(tail)
+            buf_len = sum(len(x) for x in buf)
+        buf.append(ln)
+        buf_len += len(ln)
+    if buf:
+        chunks.append("\n".join(buf))
+    return chunks
+
