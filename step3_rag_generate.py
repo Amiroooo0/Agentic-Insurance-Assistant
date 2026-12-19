@@ -143,3 +143,59 @@ class CommentAnswer(BaseModel):
     )
 
 
+def retrieve_diverse_temporal(
+    client: QdrantClient,
+    embedder: SentenceTransformer,
+    query: str,
+    amnesty_flag: bool,
+    candidate_limit: int = 24,
+    top_k: int = 6,
+    max_per_post: int = 2,
+) -> list[dict]:
+    q_vec = embedder.encode("query: " + query, normalize_embeddings=True).tolist()
+    q_filter = Filter(must_not=[FieldCondition(key="content_type", match=MatchValue(value="branch_directory"))])
+    res = client.query_points(
+        collection_name=COLLECTION_NAME,
+        query=q_vec,
+        query_filter=q_filter,
+        limit=candidate_limit,
+        with_payload=True,
+    )
+
+    scored = []
+    for pt in res.points:
+        p = dict(pt.payload)
+        bonus = 0.0
+        if p.get("effective_year") in ("1405", "1406"):
+            bonus += 0.03
+        if p.get("post_id") == 579 and p.get("has_stale_year_ref"):
+            bonus -= 0.045
+        if p.get("modified_jalali", "") >= "1405/09/01":
+            bonus += 0.015
+        if p.get("expires_jalali") and amnesty_flag:
+            diff = jalali_days_diff(p["expires_jalali"], TODAY_JALALI)
+            if diff is not None and diff < 0:
+                bonus -= 0.15
+            elif diff is not None and diff >= 0:
+                bonus += 0.03
+        elif p.get("post_id") == 44374 and not amnesty_flag:
+            bonus -= 0.10  # جلوگیری از آلوده شدن سوالات غیربخشودگی
+        p["raw_score"] = round(float(pt.score), 4)
+        p["rerank_score"] = round(float(pt.score) + bonus, 4)
+        scored.append(p)
+
+    scored.sort(key=lambda x: x["rerank_score"], reverse=True)
+
+    selected = []
+    per_post_count: dict[int, int] = {}
+    for p in scored:
+        pid = p["post_id"]
+        if per_post_count.get(pid, 0) >= max_per_post:
+            continue
+        selected.append(p)
+        per_post_count[pid] = per_post_count.get(pid, 0) + 1
+        if len(selected) >= top_k:
+            break
+    return selected
+
+
