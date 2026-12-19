@@ -347,3 +347,189 @@ def build_json_ld_faq(parsed: CommentAnswer, primary_source: dict) -> dict:
     }
 
 
+def main():
+    print("=== Bimeh.com Temporal RAG + SEO/GEO PoC (v2) ===")
+    print(f"Ollama: {OLLAMA_HOST} | Model: {OLLAMA_MODEL} | Today: {TODAY_JALALI} ({TODAY_ISO})")
+
+    try:
+        tags = requests.get(f"{OLLAMA_HOST}/api/tags", timeout=5).json()
+        installed = [m["name"] for m in tags.get("models", [])]
+        print(f"Installed models: {installed}")
+        # Warmup کوتاه تا زمان لود سرد در latency_sec نیفتد
+        requests.post(f"{OLLAMA_HOST}/api/generate", json={"model": OLLAMA_MODEL, "prompt": "", "keep_alive": "15m"}, timeout=120)
+    except Exception as e:
+        raise SystemExit(f"Cannot reach Ollama at {OLLAMA_HOST}: {e}")
+
+    with open("real_comments_candidates.json", "r", encoding="utf-8") as f:
+        all_comments = {c["comment_id"]: c for c in json.load(f)}
+    selected_comments = [all_comments[cid] for cid in TARGET_COMMENT_IDS if cid in all_comments]
+    if not selected_comments:
+        raise SystemExit("None of TARGET_COMMENT_IDS found in real_comments_candidates.json")
+
+    embedder = SentenceTransformer(EMBED_MODEL)
+    client = QdrantClient(url=QDRANT_URL) if QDRANT_URL else QdrantClient(path="./qdrant_db")
+
+    base_system = (
+        "تو دستیار رسمی، دقیق و ضدتوهم مجله بیمه‌دات‌کام (bimeh.com/mag) هستی.\n"
+        f"تاریخ امروز {TODAY_JALALI} ({TODAY_ISO}) است.\n"
+        "قوانین الزامی:\n"
+        "1. فقط بر اساس متن منابع بازیابی‌شده پاسخ بده و هرگز عدد، دکمه یا شرط جدید اختراع نکن.\n"
+        "2. در answer_fa هیچ‌گاه ننویس «سند ۱» یا «سند ۲»؛ روان، رسمی، دقیق و مناسب AI Overviews / FAQ بنویس.\n"
+        "3. faq_question_fa باید یک سؤال کوتاه و استاندارد بازنویسی‌شده باشد (حداکثر ۱۲۰ کاراکتر، بدون سلام و همراه با ؟).\n"
+        "4. در used_source_ids حداقل یک و حداکثر سه post_id غیرتکراری را درج کن که واقعاً در پاسخ استفاده شده‌اند.\n"
+        "5. اگر پرونده شامل آسیب جانی/شکستگی/فوت یا نبود کروکی است یا جزئیات خصوصی پنل کاربری در منابع عمومی نیامده، "
+        "needs_human_escalation=true و confidence='low' بگذار و به پشتیبانی شبانه‌روزی ۰۲۱-۴۳۷۲ (یا سامانه رسمی خسارت) ارجاع بده.\n"
+        "6. اگر یک عدد مربوط به سال ۱۴۰۴ یا متناقض است، نرخ معتبر ۱۴۰۵ را بیان کن و اختلاف را در data_quality_warning_fa ثبت کن.\n"
+        "7. برای recommended_checkout_url فقط یکی از آدرس‌های مجاز را انتخاب کن و در recommended_cta_label_fa فقط برچسب کوتاه فارسی (بدون URL) بگذار:\n"
+        + "\n".join(f"   - {u} ({lbl})" for u, lbl in ALLOWED_URLS.items())
+        + "\n8. فقط JSON معتبر منطبق بر اسکیما برگردان."
+    )
+
+    results = []
+    for idx, c in enumerate(selected_comments, 1):
+        raw_text = c["text"]
+        c_jalali = gregorian_to_jalali(c.get("date", ""))
+        amnesty_flag = is_amnesty_topic(raw_text)
+        injury_flag = is_injury_no_crooki_topic(raw_text)
+        support_flag = is_private_support_topic(raw_text)
+
+        query_text = f"{c.get('article_title', '')} — {raw_text}"
+        chunks = retrieve_diverse_temporal(client, embedder, query_text, amnesty_flag=amnesty_flag, top_k=6, max_per_post=2)
+        context_block = build_context_block(chunks, amnesty_flag=amnesty_flag)
+        audit_notes = deterministic_audit_notes(chunks)
+
+        task_notes = []
+        if amnesty_flag:
+            task_notes.append(
+                f"راهنمای زمانی ویژه این سؤال: کامنت در تاریخ {c_jalali} پرسیده شده اما امروز {TODAY_JALALI} است. "
+                "طرح بخشودگی ۱۰۰٪ جریمه دیرکرد شخص ثالث از ۱۲ تا ۳۰ آذر ۱۴۰۵ فعال است (مشروط به خرید بیمه‌نامه یک‌ساله؛ "
+                "و پارکینگ منزل یا خرابی خودرو معافیت نمی‌آورد). سقف جریمه دیرکرد حداکثر ۳۶۵ روز است. "
+                "temporal_status را 'time_sensitive_active_offer' بگذار."
+            )
+        else:
+            task_notes.append(
+                "توجه حیاتی: این سؤال درباره طرح بخشودگی دیرکرد نیست! در پاسخ و effective_date_note_fa مطلقاً نامی از بخشودگی نبر. "
+                "بیمه بدنه اصلاً جریمه دیرکرد و بخشودگی ندارد."
+            )
+        if injury_flag:
+            task_notes.append(
+                "توجه حقوقی: سؤال درباره آسیب جانی/شکستگی راننده مقصر در تصادف تک‌خودرویی و بدون کروکی است. "
+                "از پوشش مالی نامربوط حرف نزن؛ اگر در اسناد بود از پوشش حوادث راننده (۲.۱ میلیارد تومان ۱۴۰۵)، "
+                "الزام گزارش پلیس/اورژانس/پزشکی قانونی و پیگیری قضایی/کارشناسی در نبود کروکی و گذشت بیش از ۵ روز بگو. "
+                "حتماً needs_human_escalation=true و temporal_status='needs_human_followup' بگذار."
+            )
+        if support_flag:
+            task_notes.append(
+                "توجه: در منابع عمومی نحوه مشاهده مجدد تصاویر خصوصی آپلودشده در پنل کاربری مستند نشده است؛ "
+                "با فروتنی بنویس «در راهنمای عمومی مجله ذکر نشده» (نگو وجود ندارد)، به ۰۲۱-۴۳۷۲ ارجاع بده، "
+                "recommended_checkout_url='https://bimeh.com/contact' و needs_human_escalation=true و confidence='low' بگذار."
+            )
+
+        user_prompt = (
+            f"تاریخ ثبت کامنت کاربر: {c_jalali}\n"
+            f"عنوان مقاله: {c.get('article_title', '')}\n"
+            f"کامنت واقعی کاربر:\n{raw_text}\n\n"
+            + "\n".join(task_notes)
+            + ("\n\nممیزی خودکار منابع:\n" + "\n".join(audit_notes) if audit_notes else "")
+            + f"\n\nمتن منابع بازیابی‌شده از bimeh.com/mag:\n{context_block}"
+        )
+
+        messages = [
+            {"role": "system", "content": base_system},
+            {"role": "user", "content": user_prompt},
+        ]
+
+        print(f"\n[{idx}/{len(selected_comments)}] Comment ID={c['comment_id']} ({c_jalali}) | amnesty={amnesty_flag} injury={injury_flag} support={support_flag}")
+        t0 = datetime.datetime.now()
+        parsed = None
+        crit, minor = [], []
+        attempts = 0
+        for attempt in range(1, 3):
+            attempts = attempt
+            parsed = call_ollama_messages(messages)
+            # پاک‌سازی خودکار تکرار آیدی‌ها و فیلتر به منابع موجود
+            avail_ids = {ch["post_id"] for ch in chunks}
+            parsed.used_source_ids = [pid for pid in dict.fromkeys(parsed.used_source_ids) if pid in avail_ids]
+            crit, minor = validate_result(parsed, chunks, amnesty_flag, injury_flag, support_flag, raw_text)
+            if not crit:
+                break
+            print(f"  [Retry {attempt}] Guardrail caught: {crit}")
+            messages.append({"role": "assistant", "content": parsed.model_dump_json()})
+            messages.append({
+                "role": "user",
+                "content": "خروجی قبلی این خطاهای بحرانی را داشت. دقیقاً همان JSON را اصلاح و دوباره برگردان:\n- " + "\n- ".join(crit),
+            })
+
+        elapsed = (datetime.datetime.now() - t0).total_seconds()
+
+        # تضمین نگهداری هشدارهای ممیزی قطعی حتی اگر مدل جا انداخت
+        if audit_notes:
+            existing = (parsed.data_quality_warning_fa or "").strip()
+            merged_notes = [n for n in audit_notes if n[:30] not in existing]
+            if merged_notes:
+                parsed.data_quality_warning_fa = (existing + " | " if existing else "") + " | ".join(merged_notes)
+
+        if parsed.recommended_checkout_url not in ALLOWED_URLS:
+            fb = "https://bimeh.com/contact" if parsed.needs_human_escalation else chunks[0]["checkout_url"]
+            parsed.recommended_checkout_url = fb
+            parsed.recommended_cta_label_fa = ALLOWED_URLS[fb]
+        elif parsed.recommended_cta_label_fa.strip().lower().startswith("http"):
+            parsed.recommended_cta_label_fa = ALLOWED_URLS[parsed.recommended_checkout_url]
+
+        chunk_by_post = {}
+        for ch in chunks:
+            chunk_by_post.setdefault(ch["post_id"], ch)
+
+        used_meta = [
+            {
+                "post_id": chunk_by_post[pid]["post_id"],
+                "title": chunk_by_post[pid]["title"],
+                "url": chunk_by_post[pid]["url"],
+                "modified_jalali": chunk_by_post[pid]["modified_jalali"],
+                "effective_year": chunk_by_post[pid]["effective_year"],
+            }
+            for pid in parsed.used_source_ids
+            if pid in chunk_by_post
+        ]
+        primary_source = used_meta[0] if used_meta else {
+            "post_id": chunks[0]["post_id"],
+            "title": chunks[0]["title"],
+            "url": chunks[0]["url"],
+            "modified_jalali": chunks[0]["modified_jalali"],
+        }
+
+        json_ld = build_json_ld_faq(parsed, primary_source)
+        all_warnings = crit + minor
+
+        item = {
+            "comment_id": c["comment_id"],
+            "comment_date_jalali": c_jalali,
+            "comment_article_title": c.get("article_title", ""),
+            "comment_article_url": c.get("article_url", ""),
+            "comment_text": raw_text,
+            "latency_sec": round(elapsed, 2),
+            "attempts": attempts,
+            "model": OLLAMA_MODEL,
+            "retrieved_post_ids": list(dict.fromkeys(ch["post_id"] for ch in chunks)),
+            "output": parsed.model_dump(),
+            "sources": used_meta,
+            "json_ld_faq": json_ld,
+            "validation_warnings": all_warnings,
+        }
+        results.append(item)
+
+        print(f"  Done in {elapsed:.1f}s (attempts={attempts}) | status={parsed.temporal_status} | conf={parsed.confidence} | esc={parsed.needs_human_escalation}")
+        print(f"  Sources: {[s['post_id'] for s in used_meta]} | FAQ Q: {parsed.faq_question_fa}")
+        print(f"  Answer: {parsed.answer_fa}")
+        if parsed.data_quality_warning_fa:
+            print(f"  [AUDIT] {parsed.data_quality_warning_fa}")
+        if all_warnings:
+            print(f"  [REMAINING WARNINGS] {all_warnings}")
+
+    with open("demo_seo_results.json", "w", encoding="utf-8") as f:
+        json.dump(results, f, ensure_ascii=False, indent=2)
+    print("\nSaved -> demo_seo_results.json")
+
+
+if __name__ == "__main__":
+    main()
