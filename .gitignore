@@ -1,19 +1,34 @@
-# Python virtual environment and caches
+# Python virtual environments & caches
 venv/
 .venv/
 __pycache__/
 *.py[cod]
 *$py.class
 *.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
 
-# Local vector database storage
+# Local vector stores, runtime caches & downloaded weights
 qdrant_db/
+data/cache/
+data/memory_store.sqlite
+*.sqlite-wal
+*.sqlite-shm
 
-# Environment variables and secrets
+# Environment variables & secrets
 .env
 .env.local
 
-# IDE and OS files
+# Frontend build intermediates
+frontend/node_modules/
+frontend/dist/
+
+# .NET build intermediates
+integrations/dotnet/**/bin/
+integrations/dotnet/**/obj/
+
+# OS & editor files
 .vscode/
 .idea/
 .DS_Store

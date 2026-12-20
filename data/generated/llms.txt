@@ -1,0 +1,72 @@
+# Bimeh.com Magazine (bimeh.com/mag) — Structured Knowledge Index
+
+> Official Persian insurance guides, regulations, and 1405/1406 tariff references indexed for AI citation (GEO / AI Overviews). Dates are verified against modified timestamps.
+
+## Core Product Entrypoints
+- [Third-Party Car Insurance](https://bimeh.com/thirdparty): Online comparison and issuance across authorized Iranian insurers.
+- [Motorcycle Third-Party Insurance](https://bimeh.com/motorcycle): Delay penalty calculation and annual issuance.
+- [Car Body Insurance](https://bimeh.com/body): Coverage options and customer self-inspection guides.
+- [Supplemental Health Insurance](https://bimeh.com/health): Coverage tables, waiting periods, and insurer comparison.
+- [24/7 Support](https://bimeh.com/contact): Claims, private panel inquiries, and human expert escalation (021-4372).
+
+## Domain: car_body
+- [روش‌های بازدید بیمه بدنه خودرو | خودتان هم می‌توانید بازدید خودرو را انجام دهید!](https://bimeh.com/mag/inspection-for-car-body-insurance-issuance/) — updated 1405/08/25, effective year 1405
+- [سرقت با شکست حِرز چیست؟ پوشش بیمه‌ها، شرایط و خسارت‌ها](https://bimeh.com/mag/amulet-breaking-theft-coverage-of-car-body-insurance/) — updated 1405/07/15, effective year 1405
+
+## Domain: car_thirdparty
+- [جریمه دیرکرد بیمه شخص ثالث ماشین چگونه محاسبه می‌شود؟ (1405)](https://bimeh.com/mag/delay-penalty-of-third-party-insurance-extension/) — updated 1405/09/29, effective year 1405
+- [بعد از تصادف چگونه از بیمه استفاده کنیم؟ شرایط، مدارک، مراحل و نکات مهم](https://bimeh.com/mag/third-party-insurance-guide/) — updated 1405/09/22, effective year 1405
+- [استعلام کروکی تصادف با شماره سریال و کد رهگیری🛑](https://bimeh.com/mag/accident-inquiry-serial-number-tracking-code/) — updated 1405/09/22, effective year 1405
+- [7 تفاوت کروکی سازشی و غیر سازشی در تصادفات رانندگی](https://bimeh.com/mag/compromise-non-compromise-accident-sketch-difference/) — updated 1405/09/22, effective year 1405
+- [دریافت خسارت بدون کروکی؛ شرایط، مدارک و سقف پرداخت در سال ۱۴۰۵](https://bimeh.com/mag/damage-without-sketch/) — updated 1405/09/22, effective year 1405
+- [کروکی تصادف: تعریف،شرایط، نحوه اعتراض به انواع کروکی](https://bimeh.com/mag/accident-reconstruction-sketch/) — updated 1405/09/21, effective year 1405
+- [راهنمای کامل پیگیری خسارت بیمه ایران با کد رهگیری](https://bimeh.com/mag/claim-iran-tracking/) — updated 1405/09/18, effective year 1405
+- [بیمه شخص ثالث موتور برای زنان الزامی شد + نحوه دریافت](https://bimeh.com/mag/women-motorcycle-insurance/) — updated 1405/09/16, effective year 1405
+
+## Domain: fire
+- [چطور از اداره برق خسارت بگیریم؟ راهنمای ثبت شکایت و دریافت خسارت با بیمه توانیر (1405)](https://bimeh.com/mag/receiving-compensation-electricity-department/) — updated 1405/09/21, effective year 1405
+
+## Domain: general
+- [پرداخت اقساط بیمه در بیمه دات کام؛ نحوه پرداخت اینترنتی و مشاهده اقساط](https://bimeh.com/mag/insurance-installment-payment/) — updated 1405/08/25, effective year 1405
+- [قیمت دینار دولتی امروز | نرخ ارز اربعین، شرایط دریافت و نحوه خرید](https://bimeh.com/mag/governmental-dinar-price/) — updated 1405/07/15, effective year 1405
+- [نحوه ثبت نام ارز اربعین ۱۴۰۵ – 5 روش مطمئن برای دریافت یک‌روزه](https://bimeh.com/mag/arbaeen-currency/) — updated 1405/07/15, effective year 1405
+- [چگونه در سامانه سماح ثبت نام کنیم؟ هزینه و مدارک لازم برای ثبت نام سامانه سماح 1405](https://bimeh.com/mag/samaah-system/) — updated 1405/07/15, effective year 1405
+- [بیمه زندگی خاورمیانه؛ انواع طرح‌ها، پوشش‌ها و نحوه پرداخت](https://bimeh.com/mag/khavarmianeh-life-insurance/) — updated 1405/07/07, effective year 1405
+- [راهنمای مسیر  پیاده روی اربعین، هزینه و مدارک + تعداد عمودها](https://bimeh.com/mag/arbaeen-walking-travel-guide/) — updated 1405/05/06, effective year 1405
+- [ورود به سامانه سماح + راهنمای گام به گام (اربعین 1405)](https://bimeh.com/mag/login-samah/) — updated 1405/05/04, effective year 1405
+- [20 مورد از وسایل مورد نیاز سفر اربعین 1405 برای پیاده روی راحت‌تر🎒](https://bimeh.com/mag/arbaeen-travel-guide/) — updated 1405/04/17, effective year 1405
+
+## Domain: health
+- [بیمه تکمیلی چیست؟+راهنمای جامع بیمه تکمیلی درمان 1405](https://bimeh.com/mag/what-is-supplementary-health-insurance/) — updated 1405/09/09, effective year 1405
+- [هزینه عمل چشم در بیمه تکمیلی در سال 1405 چگونه محاسبه می‌شود؟](https://bimeh.com/mag/eye-surgery-coverage-of-health-insurance/) — updated 1405/09/09, effective year 1405
+- [جدول تعهدات بیمه تکمیلی دانا 1405](https://bimeh.com/mag/dana-insurance-obligations-table/) — updated 1405/09/09, effective year 1405
+- [استعلام بیمه تکمیلی نوین با کد ملی | ورود به سامانه سیناد](https://bimeh.com/mag/novin-supplementary-insurance-inquiry/) — updated 1405/08/12, effective year 1405
+- [استعلام بیمه تکمیلی معلم با کد ملی | راهنمای ورود به سامانه](https://bimeh.com/mag/moalem-supplementary-insurance-inquiry/) — updated 1405/08/12, effective year 1405
+- [استعلام بیمه تکمیلی البرز با کد ملی | ورود به سیناد بیمه البرز](https://bimeh.com/mag/alborz-supplementary-insurance-inquiry/) — updated 1405/08/12, effective year 1405
+- [جدول تعهدات بیمه تکمیلی دی ۱۴۰۵ + معرفی طرح ها و هزینه](https://bimeh.com/mag/day-health-insurance-plans-table/) — updated 1405/07/15, effective year 1405
+- [سقف تعهدات بیمه تکمیلی دی ایثارگران و جانبازان – بنیاد شهید](https://bimeh.com/mag/health-and-day-health-insurances-differences/) — updated 1405/03/16, effective year 1405
+
+## Domain: motorcycle
+- [نحوه استعلام بیمه‌ موتور سیکلت با شماره پلاک و کد ملی از بیمه مرکزی](https://bimeh.com/mag/motorcycle-insurance-inquiry/) — updated 1405/09/18, effective year 1405
+- [صفر تا صد دریافت گواهینامه موتور بانوان 🏍️ | همه چیز درباره شرایط، مدارک و هزینه‌ها](https://bimeh.com/mag/motorcycle-driving-license-women/) — updated 1405/09/17, effective year 1405
+- [جریمه دیرکرد بیمه موتور سیکلت ۱۴۰۵ را بشناسید و سه سوته پرداخت کنید](https://bimeh.com/mag/motorcycle-insurance-delay-fines/) — updated 1405/09/14, effective year 1405
+- [شرایط و مدارک لازم برای تعویض پلاک موتور در سال ۱۴۰۵](https://bimeh.com/mag/motorcycle-license-plate-replacement/) — updated 1405/08/25, effective year 1405
+- [پوشش‌های بیمه راکب موتور سیکلت چیست؟ + مشاوره رایگان (پاییز 1405)](https://bimeh.com/mag/motorcycle-passenger-insurance/) — updated 1405/08/25, effective year 1405
+- [پرداخت و استعلام مالیات نقل و انتقال موتور سیکلت + جدول 1405](https://bimeh.com/mag/motorcycle-transfer-tax-inquiry/) — updated 1405/08/03, effective year 1405
+- [موتور سیکلت دو سیلندر؛ انواع، تفاوت‌ها و قیمت بیمه (پاییز 1405)](https://bimeh.com/mag/two-cylinder-motorcycle/) — updated 1405/07/25, effective year 1405
+
+## Domain: social_security
+- [نحوه دریافت فیش بیمه تامین اجتماعی با کد ملی با گوشی](https://bimeh.com/mag/receive-social-security-slip-with-national-code/) — updated 1405/08/30, effective year 1405
+- [بیمه مشاغل آزاد تامین اجتماعی: نحوه پرداخت، مدارک + حق بیمه مشاغل ازاد 1405](https://bimeh.com/mag/freelance-jobs-insurance/) — updated 1405/08/27, effective year 1405
+- [پرداخت بیمه تامین اجتماعی با موبایل با کد ملی eservices tamin](https://bimeh.com/mag/social-security-insurance-mobile-payment/) — updated 1405/08/27, effective year 1405
+- [بیمه خویش فرما تامین اجتماعی چیست؟ + مزایا و معایب و قوانین 1405](https://bimeh.com/mag/%d8%a8%db%8c%d9%85%d9%87-%d8%ae%d9%88%db%8c%d8%b4-%d9%81%d8%b1%d9%85%d8%a7-%d8%aa%d8%a7%d9%85%db%8c%d9%86-%d8%a7%d8%ac%d8%aa%d9%85%d8%a7%d8%b9%db%8c-%da%86%db%8c%d8%b3%d8%aa/) — updated 1405/08/27, effective year 1405
+- [جدول حق بیمه تامین اجتماعی سال 1405 | قیمت انواع بیمه تامین اجتماعی](https://bimeh.com/mag/insurance-premium/) — updated 1405/08/26, effective year 1405
+- [قانون جدید سن بازنشستگی تامین اجتماعی؛ شرایط بازنشستگی و محاسبه سابقه](https://bimeh.com/mag/retirement-age-tamin/) — updated 1405/07/15, effective year 1405
+- [نحوه محاسبه حقوق بازنشستگان تامین اجتماعی در سال ۱۴۰۵ + جدول](https://bimeh.com/mag/retirement-insurance/) — updated 1405/07/15, effective year 1405
+- [لیست بیمه تامین اجتماعی؛ نحوه ارسال لیست بیمه ۱۴۰۵](https://bimeh.com/mag/social-security-insurance-list/) — updated 1405/07/15, effective year 1405
+
+## Domain: travel
+- [بیمه سفر کربلا چیست و شامل چه مواردی می شود؟](https://bimeh.com/mag/what-is-holyshrines-travel/) — updated 1405/07/15, effective year 1405
+- [ارز مسافرتی: شرایط، قوانین و نحوه دریافت ارز مسافرتی ۱۴۰۵](https://bimeh.com/mag/travel-foreign-exchange/) — updated 1405/07/14, effective year 1405
+- [راهنمای سفر کربلا، وسایل لازم و هزینه + کرایه و فاصله شهرهای عراق](https://bimeh.com/mag/travel-guide-to-karbala/) — updated 1405/04/17, effective year 1405
+- [مدارک لازم برای تمدید پاسپورت + مراحل تمدید پاسپورت آنلاین 1405](https://bimeh.com/mag/passport-extension/) — updated 1405/02/06, effective year 1405

@@ -1,0 +1,326 @@
+{
+  "clean_peugeot206": {
+    "case_id": "clean_peugeot206",
+    "status": "hold_for_review",
+    "extracted_fields": {
+      "owner_label": "نمونه آزمایشی",
+      "plate": "45 ب 712 ابران 11",
+      "vin": "NAA8A2B3C4D5E6789",
+      "brand_model": "پژو 206 تیپ 5",
+      "production_year_jalali": "1402",
+      "cylinders": 4,
+      "usage": "شخصی",
+      "fuel_type": "بنزینی",
+      "color": "سفید روشن",
+      "prior_policy_expiry_jalali": "1405/11/15",
+      "prior_no_claim_discount_pct": 35,
+      "claimed_usage_on_order": "شخصی"
+    },
+    "issues": [
+      {
+        "code": "invalid_plate_format",
+        "severity": "warning",
+        "field": "plate",
+        "title_fa": "الگوی پلاک غیرمتعارف",
+        "detail_fa": "پلاک «45 ب 712 ابران 11» با الگوی استاندارد دو رقم + حرف + سه رقم + ایران XX مطابقت کامل ندارد."
+      }
+    ],
+    "latency_ms": 12414.99,
+    "model_used": "qwen3.5:4b",
+    "mode": "live_vlm",
+    "fanavaran_ready_payload": {
+      "schemaVersion": "1.0",
+      "source": "sodour-yar-sidecar",
+      "targetSystem": "fanavaran_pre_issuance_gate",
+      "canAutoProceed": false,
+      "vehicle": {
+        "vin": "NAA8A2B3C4D5E6789",
+        "plate": "45 ب 712 ابران 11",
+        "model": "پژو 206 تیپ 5",
+        "productionYearJalali": "1402",
+        "cylinders": 4,
+        "usage": "شخصی",
+        "fuelType": "بنزینی",
+        "color": "سفید روشن"
+      },
+      "riskFlags": [
+        "invalid_plate_format"
+      ],
+      "referenceDateJalali": "1405/09/29"
+    }
+  },
+  "defect_cylinder_pride": {
+    "case_id": "defect_cylinder_pride",
+    "status": "blocked_contradiction",
+    "extracted_fields": {
+      "owner_label": "نمونه آزمایشی",
+      "plate": "22 س 308 ايران 55",
+      "vin": "NAS9C4D5E6F7G8901",
+      "brand_model": "پراید SE 131",
+      "production_year_jalali": "1399",
+      "cylinders": 6,
+      "usage": "شخصی",
+      "fuel_type": "بنزینی",
+      "color": "قرمزای",
+      "prior_policy_expiry_jalali": "1405/10/20",
+      "prior_no_claim_discount_pct": 25,
+      "claimed_usage_on_order": "شخصی"
+    },
+    "issues": [
+      {
+        "code": "cylinder_model_mismatch",
+        "severity": "critical",
+        "field": "cylinders",
+        "title_fa": "تناقض تعداد سیلندر با تیپ خودرو",
+        "detail_fa": "برای «پراید SE 131» تعداد سیلندر استاندارد 4 است اما روی کارت «6» ثبت/خوانده شده است."
+      }
+    ],
+    "latency_ms": 3337.11,
+    "model_used": "qwen3.5:4b",
+    "mode": "live_vlm",
+    "fanavaran_ready_payload": {
+      "schemaVersion": "1.0",
+      "source": "sodour-yar-sidecar",
+      "targetSystem": "fanavaran_pre_issuance_gate",
+      "canAutoProceed": false,
+      "vehicle": {
+        "vin": "NAS9C4D5E6F7G8901",
+        "plate": "22 س 308 ایران 55",
+        "model": "پراید SE 131",
+        "productionYearJalali": "1399",
+        "cylinders": 6,
+        "usage": "شخصی",
+        "fuelType": "بنزینی",
+        "color": "قرمزای"
+      },
+      "riskFlags": [
+        "cylinder_model_mismatch"
+      ],
+      "referenceDateJalali": "1405/09/29"
+    }
+  },
+  "defect_usage_taxi_fraud": {
+    "case_id": "defect_usage_taxi_fraud",
+    "status": "blocked_contradiction",
+    "extracted_fields": {
+      "owner_label": "نمونه آزمایشی",
+      "plate": "67 ت 419 ابران 22",
+      "vin": "NAA7M2N3P4R5S6780",
+      "brand_model": "EF7 سمند",
+      "production_year_jalali": "1401",
+      "cylinders": 4,
+      "usage": "تاکسی",
+      "fuel_type": "دوگانه‌سوز",
+      "color": "زرد",
+      "prior_policy_expiry_jalali": "1405/10/05",
+      "prior_no_claim_discount_pct": 20,
+      "claimed_usage_on_order": "شخصی"
+    },
+    "issues": [
+      {
+        "code": "invalid_plate_format",
+        "severity": "warning",
+        "field": "plate",
+        "title_fa": "الگوی پلاک غیرمتعارف",
+        "detail_fa": "پلاک «67 ت 419 ابران 22» با الگوی استاندارد دو رقم + حرف + سه رقم + ایران XX مطابقت کامل ندارد."
+      },
+      {
+        "code": "usage_mismatch",
+        "severity": "critical",
+        "field": "usage",
+        "title_fa": "مغایرت کاربری کارت ماشین با سفارش صدور",
+        "detail_fa": "کاربری درج‌شده روی سند «تاکسی» است اما در سفارش صدور «شخصی» انتخاب شده که مستقیماً نرخ حق‌بیمه را تغییر می‌دهد."
+      }
+    ],
+    "latency_ms": 3845.29,
+    "model_used": "qwen3.5:4b",
+    "mode": "live_vlm",
+    "fanavaran_ready_payload": {
+      "schemaVersion": "1.0",
+      "source": "sodour-yar-sidecar",
+      "targetSystem": "fanavaran_pre_issuance_gate",
+      "canAutoProceed": false,
+      "vehicle": {
+        "vin": "NAA7M2N3P4R5S6780",
+        "plate": "67 ت 419 ابران 22",
+        "model": "EF7 سمند",
+        "productionYearJalali": "1401",
+        "cylinders": 4,
+        "usage": "تاکسی",
+        "fuelType": "دوگانه‌سوز",
+        "color": "زرد"
+      },
+      "riskFlags": [
+        "invalid_plate_format",
+        "usage_mismatch"
+      ],
+      "referenceDateJalali": "1405/09/29"
+    }
+  },
+  "defect_invalid_vin_discount": {
+    "case_id": "defect_invalid_vin_discount",
+    "status": "blocked_contradiction",
+    "extracted_fields": {
+      "owner_label": "نمونه آزمایشی",
+      "plate": "81 ج 524 ابران 33",
+      "vin": "NAA508Q2C3D4E5671",
+      "brand_model": "دنا پلاس توربو",
+      "production_year_jalali": "1403",
+      "cylinders": 4,
+      "usage": "شخصی",
+      "fuel_type": "بنزینی",
+      "color": "مشکی متالیک",
+      "prior_policy_expiry_jalali": "1405/12/01",
+      "prior_no_claim_discount_pct": 37,
+      "claimed_usage_on_order": "شخصی"
+    },
+    "issues": [
+      {
+        "code": "invalid_vin_format",
+        "severity": "critical",
+        "field": "vin",
+        "title_fa": "ساختار VIN نامعتبر است",
+        "detail_fa": "شناسه VIN استخراج‌شده «NAA508Q2C3D4E5671» با استاندارد ۱۷ نویسه بدون I/O/Q مطابقت ندارد (نویسه‌های غیرمجاز: Q)."
+      },
+      {
+        "code": "invalid_plate_format",
+        "severity": "warning",
+        "field": "plate",
+        "title_fa": "الگوی پلاک غیرمتعارف",
+        "detail_fa": "پلاک «81 ج 524 ابران 33» با الگوی استاندارد دو رقم + حرف + سه رقم + ایران XX مطابقت کامل ندارد."
+      },
+      {
+        "code": "invalid_discount_tier",
+        "severity": "critical",
+        "field": "prior_no_claim_discount_pct",
+        "title_fa": "پله تخفیف عدم خسارت نامعتبر",
+        "detail_fa": "درصد تخفیف «37٪» با پله‌های مجاز بیمه مرکزی (ضرایب ۵٪ تا سقف ۷۰٪) سازگار نیست."
+      }
+    ],
+    "latency_ms": 3854.9,
+    "model_used": "qwen3.5:4b",
+    "mode": "live_vlm",
+    "fanavaran_ready_payload": {
+      "schemaVersion": "1.0",
+      "source": "sodour-yar-sidecar",
+      "targetSystem": "fanavaran_pre_issuance_gate",
+      "canAutoProceed": false,
+      "vehicle": {
+        "vin": "NAA508Q2C3D4E5671",
+        "plate": "81 ج 524 ابران 33",
+        "model": "دنا پلاس توربو",
+        "productionYearJalali": "1403",
+        "cylinders": 4,
+        "usage": "شخصی",
+        "fuelType": "بنزینی",
+        "color": "مشکی متالیک"
+      },
+      "riskFlags": [
+        "invalid_vin_format",
+        "invalid_plate_format",
+        "invalid_discount_tier"
+      ],
+      "referenceDateJalali": "1405/09/29"
+    }
+  },
+  "warn_lapsed_policy": {
+    "case_id": "warn_lapsed_policy",
+    "status": "hold_for_review",
+    "extracted_fields": {
+      "owner_label": "نمونه آزمایشی",
+      "plate": "34 د 901 ایران 77",
+      "vin": "NAA4K6L7M8N9P0123",
+      "brand_model": "V1 تارا",
+      "production_year_jalali": "1402",
+      "cylinders": 4,
+      "usage": "شخصی",
+      "fuel_type": "بنزینی",
+      "color": "خاکستری",
+      "prior_policy_expiry_jalali": "1405/06/10",
+      "prior_no_claim_discount_pct": 15,
+      "claimed_usage_on_order": "شخصی"
+    },
+    "issues": [
+      {
+        "code": "prior_policy_lapsed",
+        "severity": "warning",
+        "field": "prior_policy_expiry_jalali",
+        "title_fa": "وقفه بیمه‌ای (110 روز دیرکرد)",
+        "detail_fa": "بیمه‌نامه قبلی منقضی شده است؛ پیش از ارسال به میز صدور فناوران، محاسبه جریمه دیرکرد و بررسی وضعیت طرح بخشودگی الزامی است."
+      }
+    ],
+    "latency_ms": 3679.34,
+    "model_used": "qwen3.5:4b",
+    "mode": "live_vlm",
+    "fanavaran_ready_payload": {
+      "schemaVersion": "1.0",
+      "source": "sodour-yar-sidecar",
+      "targetSystem": "fanavaran_pre_issuance_gate",
+      "canAutoProceed": false,
+      "vehicle": {
+        "vin": "NAA4K6L7M8N9P0123",
+        "plate": "34 د 901 ایران 77",
+        "model": "V1 تارا",
+        "productionYearJalali": "1402",
+        "cylinders": 4,
+        "usage": "شخصی",
+        "fuelType": "بنزینی",
+        "color": "خاکستری"
+      },
+      "riskFlags": [
+        "prior_policy_lapsed"
+      ],
+      "referenceDateJalali": "1405/09/29"
+    }
+  },
+  "clean_motorcycle": {
+    "case_id": "clean_motorcycle",
+    "status": "hold_for_review",
+    "extracted_fields": {
+      "owner_label": "نمونه آزمایشی",
+      "plate": "445-910 ایران 11",
+      "vin": "NAP2H3J4K5L6M7892",
+      "brand_model": "هوندا کلیپک 150",
+      "production_year_jalali": "1404",
+      "cylinders": 1,
+      "usage": "شخصی",
+      "fuel_type": "بنزینی",
+      "color": "قرمز",
+      "prior_policy_expiry_jalali": "2025/11/14",
+      "prior_no_claim_discount_pct": 10,
+      "claimed_usage_on_order": "شخصی"
+    },
+    "issues": [
+      {
+        "code": "invalid_expiry_date_format",
+        "severity": "warning",
+        "field": "prior_policy_expiry_jalali",
+        "title_fa": "قالب تاریخ انقضا نیازمند بازبینی",
+        "detail_fa": "تاریخ استخراج‌شده «2025/11/14» قالب شمسی استاندارد (YYYY/MM/DD) ندارد."
+      }
+    ],
+    "latency_ms": 3314.37,
+    "model_used": "qwen3.5:4b",
+    "mode": "live_vlm",
+    "fanavaran_ready_payload": {
+      "schemaVersion": "1.0",
+      "source": "sodour-yar-sidecar",
+      "targetSystem": "fanavaran_pre_issuance_gate",
+      "canAutoProceed": false,
+      "vehicle": {
+        "vin": "NAP2H3J4K5L6M7892",
+        "plate": "445-910 ایران 11",
+        "model": "هوندا کلیپک 150",
+        "productionYearJalali": "1404",
+        "cylinders": 1,
+        "usage": "شخصی",
+        "fuelType": "بنزینی",
+        "color": "قرمز"
+      },
+      "riskFlags": [
+        "invalid_expiry_date_format"
+      ],
+      "referenceDateJalali": "1405/09/29"
+    }
+  }
+}
