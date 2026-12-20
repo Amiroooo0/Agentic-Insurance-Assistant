@@ -1,0 +1,295 @@
+export type RoleLens = "overview" | "ceo" | "cto" | "seo" | "ops";
+
+export interface TraceEvent {
+  step_index: number;
+  node: string;
+  title_fa: string;
+  status: "ok" | "warn" | "blocked" | "tool" | "skipped";
+  duration_ms: number;
+  summary_fa: string;
+  details?: Record<string, unknown>;
+}
+
+export interface CitationItem {
+  claim_text: string;
+  post_id: number;
+  title: string;
+  url: string;
+  modified_jalali: string;
+  quote_span: string;
+  source_type: "article" | "tool" | "verified_memory";
+}
+
+export interface TicketHandoffPacket {
+  department_fa: string;
+  priority: "urgent" | "high" | "normal";
+  risk_flags: string[];
+  summary_fa: string;
+  required_docs_fa: string[];
+  suggested_sla_min: number;
+  pii_redacted: boolean;
+}
+
+export interface PenaltyResult {
+  domain: string;
+  vehicle_class: string;
+  vehicle_label_fa: string;
+  tariff_year: string;
+  daily_rate_toman: number;
+  raw_days_uninsured: number;
+  billable_days: number;
+  cap_applied: boolean;
+  base_penalty_toman: number;
+  amnesty_state: "active" | "expired" | "upcoming" | "none";
+  amnesty_eligible: boolean;
+  amnesty_discount_toman: number;
+  payable_penalty_toman: number;
+  amnesty_days_remaining: number | null;
+  parking_exemption_note_fa: string;
+  summary_fa: string;
+  formula_fa: string;
+  all_class_estimates: Array<{
+    vehicle_class: string;
+    label_fa: string;
+    daily_toman: number;
+    billable_penalty_toman: number;
+    payable_with_amnesty_toman: number;
+    alt_reported_toman?: number | null;
+  }>;
+}
+
+export interface InstallmentPlan {
+  total_premium_toman: number;
+  down_payment_pct: number;
+  down_payment_toman: number;
+  months: number;
+  monthly_amount_toman: number;
+  total_payable_toman: number;
+  schedule: Array<{ installment_no: number; label_fa: string; due_jalali: string; amount_toman: number }>;
+  disclaimer_fa: string;
+}
+
+export interface AgentResponse {
+  query_raw: string;
+  query_sanitized: string;
+  reference_jalali: string;
+  reference_iso: string;
+  domain_scope: string;
+  domain_label_fa: string;
+  intents: string[];
+  action: "answer" | "escalate_sensitive" | "escalate_no_evidence" | "clarify_typo";
+  needs_human_escalation: boolean;
+  confidence: "high" | "medium" | "low";
+  faq_question_fa: string;
+  answer_fa: string;
+  effective_date_note_fa: string;
+  recommended_cta_url: string;
+  recommended_cta_label_fa: string;
+  sources: Array<{ post_id: number; title: string; url: string; modified_jalali: string; effective_year: string }>;
+  citations: CitationItem[];
+  tool_outputs: {
+    calc_delay_penalty?: PenaltyResult;
+    verify_amnesty_window?: Record<string, unknown>;
+    calc_installment_plan?: InstallmentPlan;
+    [k: string]: unknown;
+  };
+  handoff_packet: TicketHandoffPacket | null;
+  json_ld_faq: Record<string, unknown>;
+  json_ld_valid: boolean;
+  json_ld_errors: string[];
+  pii_findings: Array<{ type: string; masked_preview: string }>;
+  critic_passed: boolean;
+  critic_issues: string[];
+  attempts: number;
+  memory_proposed_id: string | null;
+  memory_used_ids: string[];
+  engine_mode: "ollama_langgraph" | "extractive_deterministic" | "fast_path_gate" | "browser_live";
+  model_used: string;
+  latency_ms: number;
+  llm_latency_ms: number;
+  trace: TraceEvent[];
+}
+
+export interface CompactArticle {
+  id: number;
+  title: string;
+  url: string;
+  domain_scope: string;
+  effective_year: string;
+  modified_jalali: string;
+  expires_jalali: string | null;
+  snippet: string;
+  has_table: boolean;
+  issues_count: number;
+  geo_score: number;
+  geo_grade: string;
+  keywords: string[];
+}
+
+export interface AuditFinding {
+  id: string;
+  severity: "critical" | "high" | "medium" | "low";
+  category: string;
+  category_fa: string;
+  post_ids: number[];
+  title: string;
+  url: string;
+  detail_fa: string;
+  evidence_spans: string[];
+  patch: { before: string; after_suggestion: string; unified_diff: string };
+}
+
+export interface AuditReport {
+  reference_jalali: string;
+  total_articles_scanned: number;
+  branch_directory_articles: number;
+  substantive_articles: number;
+  total_facts_extracted: number;
+  findings_count: number;
+  severity_counts: Record<string, number>;
+  category_counts: Record<string, number>;
+  findings: AuditFinding[];
+  conflict_graph: {
+    nodes: Array<{ id: string; label: string; kind: "article" | "entity"; post_id?: number; url?: string }>;
+    edges: Array<{ source: string; target: string; label: string; severity: string }>;
+  };
+  method_note_fa: string;
+}
+
+export interface InboxRun {
+  comment_id: number;
+  comment_date_jalali: string;
+  article_title: string;
+  article_url: string;
+  comment_text: string;
+  response: AgentResponse;
+}
+
+export interface VehicleCardFields {
+  owner_label?: string;
+  plate: string;
+  vin: string;
+  brand_model: string;
+  production_year_jalali: string;
+  cylinders: number | null;
+  usage: string;
+  fuel_type: string;
+  color: string;
+  prior_policy_expiry_jalali?: string | null;
+  prior_no_claim_discount_pct?: number | null;
+  claimed_usage_on_order?: string | null;
+}
+
+export interface SodourYarCase {
+  case_id: string;
+  title_fa: string;
+  injected_defect_fa: string;
+  expected_status: string;
+  image_url: string;
+  plate: string;
+  vin: string;
+  brand_model: string;
+  production_year_jalali: string;
+  cylinders: number;
+  usage: string;
+  fuel_type: string;
+  color: string;
+  prior_policy_expiry_jalali: string;
+  prior_no_claim_discount_pct: number;
+  claimed_usage_on_order: string;
+  verdict: {
+    case_id: string;
+    status: "ready_for_issuance" | "hold_for_review" | "blocked_contradiction";
+    extracted_fields: VehicleCardFields;
+    issues: Array<{ code: string; severity: "critical" | "warning"; field: string; title_fa: string; detail_fa: string }>;
+    latency_ms: number;
+    model_used: string;
+    mode: string;
+    fanavaran_ready_payload: Record<string, unknown>;
+  };
+}
+
+export interface StudioBundle {
+  meta: {
+    studio_name_fa: string;
+    version: string;
+    generated_at_iso: string;
+    generated_at_jalali: string;
+    hardware_label: string;
+    primary_model: string;
+    disclaimer_fa: string;
+  };
+  corpus_stats: Record<string, number | string>;
+  temporal_rules: Record<string, unknown>;
+  compact_articles: CompactArticle[];
+  audit_report: AuditReport;
+  llms_txt: string;
+  baselines: Array<{
+    version: string;
+    label_fa: string;
+    model: string;
+    llm_avg_latency_sec: number;
+    overall_avg_latency_sec: number;
+    escalation_count: number;
+    evaluated: number;
+    issues_note_fa: string;
+  }>;
+  eval_report: {
+    hardware?: string;
+    retrieval_ablation?: {
+      evaluated_queries: number;
+      modes: Record<string, { recall_at_1: number; recall_at_5: number; mrr_at_5: number; queries: number }>;
+    };
+    auditor_planted_benchmark?: {
+      expected_categories: string[];
+      detected_categories: string[];
+      clean_article_false_positives: number;
+      precision: number;
+      recall: number;
+      f1: number;
+      findings_count: number;
+    };
+    red_team_suite?: {
+      total: number;
+      passed: number;
+      pass_rate: number;
+      cases: Array<{
+        id: string;
+        category: string;
+        label_fa: string;
+        query: string;
+        passed: boolean;
+        response: AgentResponse;
+      }>;
+    };
+    llm_benchmarks?: Record<
+      string,
+      {
+        evaluated: number;
+        actions: Record<string, number>;
+        critic_pass_count: number;
+        critic_pass_rate: number;
+        jsonld_valid_count: number;
+        llm_calls: number;
+        fast_path_calls: number;
+        llm_avg_latency_sec: number;
+        llm_p50_latency_sec: number;
+        fast_path_avg_ms: number;
+        overall_avg_latency_sec: number;
+      }
+    >;
+  };
+  inbox_runs: InboxRun[];
+  time_machine: {
+    queries: Array<{ id: string; label_fa: string; query: string }>;
+    snapshots: Array<{
+      jalali: string;
+      iso: string;
+      label_fa: string;
+      amnesty_state: string;
+      days_remaining: number | null;
+      results: Record<string, AgentResponse>;
+    }>;
+  };
+  sodour_yar_cases: SodourYarCase[];
+}

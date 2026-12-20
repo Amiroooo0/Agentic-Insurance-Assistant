@@ -1,0 +1,158 @@
+"""Deterministic third-party & motorcycle delay penalty + amnesty savings calculator (zero LLM math)."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+from bimeh_ai.core.jalali import jalali_days_between
+from bimeh_ai.core.persian import format_toman_fa, to_persian_digits
+from bimeh_ai.retrieval.temporal_registry import load_temporal_registry
+
+
+class PenaltyCalculationInput(BaseModel):
+    domain: Literal["car_thirdparty", "motorcycle"]
+    vehicle_class: str = Field(
+        default="other_4_cyl",
+        description="car: less_than_4_cyl|pride_4_cyl|other_4_cyl|more_than_4_cyl | moto: moped|single_cyl|multi_cyl|three_wheel_sidecar",
+    )
+    days_uninsured: int | None = Field(default=None, ge=0, le=10000)
+    last_expiry_jalali: str | None = None
+    reference_jalali: str
+    policy_term: Literal["annual", "short_term"] = "annual"
+    was_in_parking: bool = False
+
+
+class PenaltyCalculationResult(BaseModel):
+    domain: str
+    vehicle_class: str
+    vehicle_label_fa: str
+    tariff_year: str
+    daily_rate_toman: int
+    raw_days_uninsured: int
+    billable_days: int
+    cap_applied: bool
+    base_penalty_toman: int
+    amnesty_state: str  # "active" | "expired" | "upcoming" | "none"
+    amnesty_eligible: bool
+    amnesty_discount_toman: int
+    payable_penalty_toman: int
+    amnesty_days_remaining: int | None = None
+    parking_exemption_note_fa: str
+    summary_fa: str
+    all_class_estimates: list[dict[str, Any]] = Field(default_factory=list)
+    formula_fa: str
+
+
+def calculate_delay_penalty(inp: PenaltyCalculationInput) -> PenaltyCalculationResult:
+    registry = load_temporal_registry()
+    year = registry.active_tariff_year(inp.reference_jalali)
+    tariff = registry.get_tariff(year)
+    max_days = int(tariff.get("max_penalty_days", 365))
+
+    rates_dict = (
+        tariff.get("motorcycle_daily_penalty_toman", {})
+        if inp.domain == "motorcycle"
+        else tariff.get("car_daily_penalty_toman", {})
+    )
+    default_cls = "single_cyl" if inp.domain == "motorcycle" else "other_4_cyl"
+    cls_key = inp.vehicle_class if inp.vehicle_class in rates_dict else default_cls
+    cls_meta = rates_dict[cls_key]
+
+    if inp.last_expiry_jalali:
+        raw_days = max(0, jalali_days_between(inp.last_expiry_jalali, inp.reference_jalali))
+    else:
+        raw_days = int(inp.days_uninsured or 0)
+
+    billable_days = min(raw_days, max_days)
+    cap_applied = raw_days > max_days
+    daily_rate = int(cls_meta["daily_toman"])
+    base_penalty = daily_rate * billable_days
+
+    amnesty = registry.evaluate_amnesty(inp.domain, inp.reference_jalali)
+    if amnesty is None:
+        amnesty_state = "none"
+        amnesty_eligible = False
+        days_rem = None
+        discount = 0
+    else:
+        amnesty_state = amnesty.state
+        days_rem = amnesty.days_remaining
+        term_ok = (inp.policy_term == "annual") or (not amnesty.requires_annual_policy)
+        amnesty_eligible = (amnesty.state == "active") and term_ok and base_penalty > 0
+        discount = int(round(base_penalty * amnesty.discount_percent / 100.0)) if amnesty_eligible else 0
+
+    payable = max(0, base_penalty - discount)
+
+    all_estimates = [
+        {
+            "vehicle_class": k,
+            "label_fa": v["label_fa"],
+            "daily_toman": int(v["daily_toman"]),
+            "billable_penalty_toman": int(v["daily_toman"]) * billable_days,
+            "payable_with_amnesty_toman": 0 if amnesty_eligible else int(v["daily_toman"]) * billable_days,
+            "alt_reported_toman": v.get("alt_reported_toman"),
+        }
+        for k, v in rates_dict.items()
+    ]
+
+    parking_note = (
+        "توقف در پارکینگ منزل یا خرابی وسیله نقلیه طبق قانون بیمه شخص ثالث موجب معافیت از جریمه دیرکرد نمی‌شود."
+        if inp.was_in_parking
+        else "جریمه دیرکرد از نخستین روز پس از پایان اعتبار بیمه‌نامه قبلی محاسبه می‌شود."
+    )
+
+    cap_txt = (
+        f" (سقف قانونی {to_persian_digits(max_days)} روز اعمال شد؛ روزهای مازاد بخشیده/محاسبه نمی‌شوند)"
+        if cap_applied
+        else ""
+    )
+    if amnesty_state == "active" and amnesty_eligible:
+        amnesty_line = (
+            f"با فعال بودن طرح بخشودگی آذر ۱۴۰۵ ({to_persian_digits(days_rem)} روز مانده تا پایان مهلت ۱۴۰۵/۰۹/۳۰)، "
+            f"در صورت خرید بیمه‌نامه یک‌ساله مبلغ {format_toman_fa(discount)} جریمه به‌صورت کامل (۱۰۰٪) بخشیده شده و مبلغ قابل پرداخت جریمه صفر تومان است."
+        )
+    elif amnesty_state == "active" and not amnesty_eligible and inp.policy_term == "short_term":
+        amnesty_line = (
+            "طرح بخشودگی فعال است، اما صرفاً مشمول خرید بیمه‌نامه یک‌ساله می‌شود؛ برای بیمه‌نامه کوتاه‌مدت جریمه "
+            f"{format_toman_fa(payable)} باید پرداخت شود."
+        )
+    elif amnesty_state == "expired":
+        amnesty_line = (
+            "مهلت طرح بخشودگی آذر ۱۴۰۵ در تاریخ ۱۴۰۵/۰۹/۳۰ به پایان رسیده است؛ بنابراین جریمه دیرکرد قابل پرداخت "
+            f"{format_toman_fa(payable)} خواهد بود (مگر اعلام طرح تمدید جدید)."
+        )
+    elif amnesty_state == "upcoming":
+        amnesty_line = (
+            f"طرح بخشودگی آتی از {amnesty.valid_from_jalali} آغاز می‌شود؛ در تاریخ مبنا جریمه پایه {format_toman_fa(payable)} است."
+        )
+    else:
+        amnesty_line = f"جریمه دیرکرد قابل پرداخت برابر با {format_toman_fa(payable)} است."
+
+    summary_fa = (
+        f"برای {cls_meta['label_fa']} با {to_persian_digits(raw_days)} روز دیرکرد{cap_txt}، "
+        f"نرخ روزانه سال {to_persian_digits(year)} برابر با {format_toman_fa(daily_rate)} "
+        f"و جریمه پایه برابر با {format_toman_fa(base_penalty)} است. {amnesty_line} {parking_note}"
+    )
+
+    return PenaltyCalculationResult(
+        domain=inp.domain,
+        vehicle_class=cls_key,
+        vehicle_label_fa=cls_meta["label_fa"],
+        tariff_year=year,
+        daily_rate_toman=daily_rate,
+        raw_days_uninsured=raw_days,
+        billable_days=billable_days,
+        cap_applied=cap_applied,
+        base_penalty_toman=base_penalty,
+        amnesty_state=amnesty_state,
+        amnesty_eligible=amnesty_eligible,
+        amnesty_discount_toman=discount,
+        payable_penalty_toman=payable,
+        amnesty_days_remaining=days_rem,
+        parking_exemption_note_fa=parking_note,
+        summary_fa=summary_fa,
+        all_class_estimates=all_estimates,
+        formula_fa=f"min({to_persian_digits(raw_days)}, {to_persian_digits(max_days)}) × {format_toman_fa(daily_rate)} = {format_toman_fa(base_penalty)}",
+    )

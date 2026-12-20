@@ -1,75 +1,75 @@
-# Agentic Insurance Assistant (Bimeh.com PoC)
+# Bimeh.com Sovereign Agentic Ops & GEO Studio (`v1.0.0`)
 
-A sovereign, local-first **Multi-Agent Temporal RAG + SEO/GEO** proof of concept built exclusively from publicly available `bimeh.com/mag` articles and user comments. Zero external LLM APIs are required at inference time.
+A sovereign, local-first **Multi-Agent Insurance Operations, Temporal RAG, Autonomous Fact-Graph GEO Auditor, and MCP Sidecar** platform built exclusively from public `bimeh.com/mag` content and **100% synthetic** documents.
 
-## What's New in `v0.2.0` (Multi-Agent Engine)
-To eliminate hallucinations and over-escalation on compact local models (`4B–12B`), the monolithic `v0.1.0` pipeline was refactored into a 4-layer **Multi-Agent + Deterministic Guardrails** architecture under `agents/`:
+> **Interactive GitHub Pages App:** Built to `docs/` using React + Vite + TypeScript with **bundled `Vazirmatn` font** (zero CDN dependency). Works **live in the browser** via client-side PII redaction, BM25 corpus search, deterministic Toman calculators, live draft auditing, and editable Sodour-Yar card validation — and optionally connects directly to a local GPU **Ollama + FastAPI Sidecar** (`http://127.0.0.1:8000`) for live LangGraph inference.
 
-1. **Layer 1 — Query Router (`agents/router_agent.py`):** Classifies `domain_scope` (`motorcycle`, `car_thirdparty`, `car_body`, `health`, `general`), detects intent, expands sub-queries, and computes hard domain exclusion filters (`must_exclude_post_ids`).
-2. **Layer 2 — Small-Context Retrieval Kernels (`agents/retrieval_kernel.py` & `agents/qa_memory.py`):**
-   - Applies hard Qdrant pre-filtering (zero cross-domain leakage between motorcycle, car, body, and health articles; branch directories excluded).
-   - Caps context to tight excerpts to keep small local LLMs focused.
-   - Queries an isolated **`verified_qa_memory`** collection with strict status (`verified`) and Jalali expiry filtering (`expires_jalali >= today_jalali`).
-3. **Layer 3 — Empirical 3-Zone Thresholds (`agents/calibrate_thresholds.py` & `agents/thresholds.json`):**
-   - Calibrated empirically on `intfloat/multilingual-e5-base` using all 34 real user comments, 10 uncovered insurance hard negatives, and 8 OOD queries:
-     - **Zone A (Confident Answer):** `score >= 0.8682`
-     - **Zone B (Gray Zone):** `0.8130 <= score < 0.8682` (extra caution / abstain if context is insufficient)
-     - **Zone C (Hard Abstain):** `score < 0.8130` (zero-LLM escalation with empty references)
-4. **Layer 4 — Decision Agent & Deterministic Final Rules Gate (`agents/decision_agent.py`, `agents/rules.py`):**
-   - Short-circuits sensitive cases (injury/no-crooki, private account panel) and low-evidence/OOD queries to human support (`021-4372`) with `0.0s` LLM latency.
-   - Locks CTA URLs deterministically, blocks stale 1404 rates, prevents dangling table references, and promotes only rule-verified grounded answers to `verified_qa_memory`.
+> **Disclaimer & Legal Firewall:** This is an independent Applied AI Lab (NHB) proof-of-concept using public web articles and synthetic test cards only. It contains zero private company data, zero personal contact information, zero external LLM API keys, and strictly excludes used-car valuation, repair pricing, and repair-shop marketplace logic.
 
-## Benchmark Results (`v0.1.0` Monolithic vs. `v0.2.0` Multi-Agent on `gemma3:4b`)
-| Metric | `v0.1.0` (Monolithic) | `v0.2.0` (Multi-Agent) |
-| --- | --- | --- |
-| Avg Latency (5 Golden Comments) | `46.0s` | **`15.4s`** (-66%) |
-| Escalation Rate (5 Golden Comments) | `4/5` (over-escalating) | **`2/5`** (exact target) |
-| Out-of-Domain (OOD) Handling | Called LLM | **`0.0s`**, `sources=[]` |
-| 10-Comment Dev Set Rule Pass Rate | — | **`10/10` (100%)**, `avg 17.5s` |
-| Verified Memory Reuse Hits (Dev Set) | — | **`3` hits** |
-| 34-Comment Full Audit Pre-Gate Escalations | — | **`5/34` (14.7%)** |
+## What Changed From `v0.2.1` → `v1.0.0`
 
-## Repository Structure
-| Path | Description |
-| --- | --- |
-| `agents/schemas.py` | Pydantic contracts (`QueryAnalysis`, `KernelResult`, `DecisionVerdict`, `MemoryRecord`) |
-| `agents/rules.py` | Hard domain filters, CTA locks, stale-1404 blacklist, and final decision gate |
-| `agents/router_agent.py` | Layer 1 query analyzer and kernel dispatcher |
-| `agents/retrieval_kernel.py` | Domain-scoped small-context Qdrant retrieval kernels |
-| `agents/qa_memory.py` | Isolated `verified_qa_memory` Qdrant collection with Jalali expiry filtering |
-| `agents/calibrate_thresholds.py` | Empirical 3-zone threshold calibrator (`agents/thresholds.json`) |
-| `agents/decision_agent.py` | Small-context generator, retry loop, safe abstain, and memory promotion |
-| `agents/eval_all_comments.py` | 34-comment Dev/Eval split benchmark (`--mode audit|dev|all`) |
-| `run_multi_agent.py` | End-to-end runner comparing `v0.2.0` against `v0.1.0` |
-| `step1_fetch.py` – `step4_build_demo.py` | Data ingestion, Qdrant indexing, `v0.1` baseline, content audit, and RTL HTML dashboard |
+| Capability | `v0.2.1` (Legacy Prototype) | `v1.0.0` (Sovereign Studio) |
+| :--- | :--- | :--- |
+| **Orchestration** | Linear procedural Python script | Stateful **LangGraph** graph + live node trace + retry loop |
+| **Local GPU Inference** | `gemma3:4b` (4GB) | **`qwen3.5:4b`** (native text+vision+tool-calling) + head-to-head **`gemma3:4b-it-qat`** benchmark on **RTX 4050 (6 GB VRAM)** |
+| **Tool Execution** | None (LLM guessed math) | Real **FastMCP Server** (`8` typed `bimeh.*` tools): exact delay penalty, amnesty verifier, installments, PII, JSON-LD, draft auditor, Sodour-Yar |
+| **Escalation & Safety** | Silent `needs_human_escalation=False` override; `cannot_answer_from_context=true` leaked into JSON-LD | Hard **Claim-Span Critic**, prompt-injection guard, Iranian **Mod-11 PII scrubber**, structured **Ticket Handoff Packet** |
+| **Retrieval** | Dense-only + hardcoded template sub-queries (`0.9248` skew) & 17 hardcoded post IDs | **Table-preserving HTML→Markdown**, **Hybrid BM25 + Dense E5 + RRF**, YAML-driven taxonomy (zero post IDs), honest raw-query scoring |
+| **Content & GEO Auditor** | 8 hardcoded substring checks | **Zero-hardcode Fact-Graph Auditor** (statistical unit outliers, malformed numbers, date/legal polarity clashes, stale prior-year rates, cross-article conflicts) + **Paste Any Draft** + `/llms.txt` + unified diff patches |
+| **Memory Governance** | Auto-`verified` with randomized `hash()` IDs (self-poisoning) | **SHA-256 IDs**, strict **`pending_review → verified`** HITL gate, **source content-hash auto-invalidation**, Jalali expiry eviction |
+| **Pre-Issuance Mini-Lab** | None | **Sodour-Yar**: 6 crisp 100% synthetic Iranian vehicle cards + VLM extraction + live editable cross-field contradiction critic |
+| **Sidecar Packaging** | Standalone scripts only | **FastAPI (OpenAPI 3.1)**, `docker-compose.yml`, typed **`.NET 8` `BimehAiSidecarClient.cs`**, `pytest`, GitHub Actions CI |
+| **GitHub Pages UX** | Static non-interactive dark HTML | Full **React + TypeScript RTL Studio** with Role Lens switcher, Policy Drift Time Machine, live playground, SVG conflict graph, and Recharts |
 
 ## Quick Start
+
+### 1. Backend & Tests (Python 3.12)
 ```bash
-python -m venv venv
-source venv/Scripts/activate   # Windows Git Bash
-pip install -r requirements.txt
-
-# 1. Build local Qdrant index (if qdrant_db/ does not exist)
-python step2_index_qdrant.py
-
-# 2. Calibrate 3-zone retrieval thresholds
-python -m agents.calibrate_thresholds
-
-# 3. Run v0.2.0 Multi-Agent pipeline (requires Ollama running)
-export OLLAMA_MODEL=gemma3:4b        # or gemma3:12b / qwen3.5:9b on RTX 5060 Ti
-python run_multi_agent.py
-
-# 4. Run 34-comment benchmark (--mode audit | dev | all)
-python -m agents.eval_all_comments --mode dev
-
-# 5. Rebuild standalone offline RTL dashboard
-python step4_build_demo.py
+python -m venv .venv
+.venv/Scripts/activate   # Windows
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install -e ".[dev]"
+pytest -v
 ```
 
-## Git Flow
-- `main`: tagged releases (`v0.1.0`, `v0.2.0`)
-- `develop`: integration branch
-- `feature/*` and `release/*`: merged via `--no-ff` following Conventional Commits
+### 2. Local GPU Stack (RTX 4050 6 GB VRAM — Ollama)
+```bash
+ollama pull qwen3.5:4b          # Primary multimodal agent + OCR (~3.4 GB)
+ollama pull gemma3:4b-it-qat    # Optional benchmark challenger (~3.4 GB)
+
+# Sync public corpus, build hybrid index, run zero-hardcode audit & generate /llms.txt
+python scripts/sync_corpus.py
+
+# Generate synthetic Sodour-Yar cards
+python scripts/generate_synthetic_cards.py
+
+# Run honest ablation, planted-defect F1, Red-Team & RTX 4050 LLM benchmarks
+python scripts/run_eval.py qwen3.5:4b gemma3:4b-it-qat
+
+# Export compact GitHub Pages live bundle
+python scripts/export_snapshot.py
+```
+
+### 3. Run FastAPI Sidecar / FastMCP Server / Public Cloudflare GPU Tunnel
+```bash
+uvicorn bimeh_ai.api.main:app --host 127.0.0.1 --port 8000
+python -m bimeh_ai.mcp_server.server
+```
+
+To let **anyone on mobile or desktop** run live RTX 4050 inference straight from GitHub Pages (HTTPS, strict CORS, serial GPU queue, per-IP rate limiting, optional `X-Demo-Key` passcode, automatic fallback when offline):
+```powershell
+.\scripts\start_public_tunnel.ps1 -DemoKey "choose-a-code"
+```
+Share the printed `https://kia8506.github.io/Agentic-Insurance-Assistant/?api=...&key=...` link. The UI auto-connects silently and drops back to the browser-native engine whenever your laptop is offline.
+
+### 4. Build GitHub Pages Frontend (`docs/`)
+```bash
+cd frontend
+npm install
+npm run build
+```
+
+See [integrations/dotnet/INTEGRATION_ONE_PAGER.md](integrations/dotnet/INTEGRATION_ONE_PAGER.md) for the `< 2 person-day` ASP.NET Core integration guide.
 
 ## License
-Distributed under the MIT License. See `LICENSE` for details.
+MIT License — see `LICENSE`.

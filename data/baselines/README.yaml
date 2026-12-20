@@ -1,0 +1,4 @@
+# Optional helper: archive old prototype artifacts under legacy/ references safely.
+# Keeps demo_seo_results.json (v0.1.0) and demo_multi_agent_results.json (v0.2.1) for honest baseline comparison.
+version: "1.0"
+note: "See README.md for v0.2.1 -> v1.0.0 upgrade summary."

@@ -1,0 +1,245 @@
+version: "1.0"
+description: "Editable domain taxonomy and CTA routing rules (zero hardcoded post IDs)."
+
+allowed_ctas:
+  thirdparty:
+    url: "https://bimeh.com/thirdparty"
+    label_fa: "استعلام و خرید آنلاین بیمه شخص ثالث"
+  motorcycle:
+    url: "https://bimeh.com/motorcycle"
+    label_fa: "استعلام و خرید بیمه شخص ثالث موتورسیکلت"
+  body:
+    url: "https://bimeh.com/body"
+    label_fa: "استعلام و خرید آنلاین بیمه بدنه"
+  health:
+    url: "https://bimeh.com/health"
+    label_fa: "مقایسه و خرید بیمه درمان تکمیلی"
+  installment_thirdparty:
+    url: "https://bimeh.com/installment/thirdparty"
+    label_fa: "خرید اقساطی بیمه شخص ثالث"
+  fire:
+    url: "https://bimeh.com/fire"
+    label_fa: "استعلام و خرید بیمه آتش‌سوزی"
+  travel:
+    url: "https://bimeh.com/travel"
+    label_fa: "استعلام و خرید بیمه مسافرتی"
+  social_security:
+    url: "https://bimeh.com/mag/"
+    label_fa: "مطالعه راهنمای بیمه‌های تامین اجتماعی"
+  sanhab:
+    url: "https://bimeh.com/sanhab-inquiry"
+    label_fa: "استعلام اصالت بیمه‌نامه از سنهاب"
+  contact:
+    url: "https://bimeh.com/contact"
+    label_fa: "تماس با پشتیبانی شبانه‌روزی (۰۲۱-۴۳۷۲)"
+
+branch_directory_patterns:
+  url_substrings:
+    - "/claim-iran-"
+    - "/agent-iran-"
+    - "/branches-"
+    - "-branch-"
+  url_exclude_substrings:
+    - "mobile"
+    - "tracking"
+  title_substrings:
+    - "مراکز پرداخت خسارت"
+    - "شعب پرداخت خسارت"
+    - "شعب و نمایندگی"
+    - "جدول کامل شعب"
+    - "لیست شعب"
+    - "آدرس و تلفن شعب"
+
+domains:
+  motorcycle:
+    label_fa: "موتورسیکلت"
+    default_cta_key: "motorcycle"
+    excludes: ["car_thirdparty_only", "car_body", "health", "fire", "travel"]
+    keywords:
+      - "موتور"
+      - "متور"
+      - "موتورسیکلت"
+      - "موتور سیکلت"
+      - "راکب"
+      - "سایدکار"
+      - "گازی"
+      - "دنده‌ای"
+      - "سه‌چرخ"
+  health:
+    label_fa: "درمان تکمیلی"
+    default_cta_key: "health"
+    excludes: ["motorcycle", "car_body", "fire", "travel"]
+    keywords:
+      - "درمان تکمیلی"
+      - "بیمه تکمیلی"
+      - "تکمیلی"
+      - "عمل چشم"
+      - "لیزیک"
+      - "لازک"
+      - "دندانپزشکی"
+      - "لنز"
+      - "icl"
+      - "دیوپتر"
+      - "فرانشیز درمان"
+      - "بیمارستان"
+      - "زایمان"
+      - "بیمه دانا"
+      - "آسیا درمان"
+  social_security:
+    label_fa: "تامین اجتماعی و بازنشستگی"
+    default_cta_key: "social_security"
+    excludes: ["motorcycle", "car_body", "fire"]
+    keywords:
+      - "تامین اجتماعی"
+      - "مشاغل آزاد"
+      - "خویش فرما"
+      - "خویش‌فرما"
+      - "بیمه بیکاری"
+      - "بازنشستگی"
+      - "سابقه بیمه"
+      - "حق بیمه اختیاری"
+  car_body:
+    label_fa: "بیمه بدنه خودرو"
+    default_cta_key: "body"
+    excludes: ["motorcycle", "health", "fire", "travel"]
+    keywords:
+      - "بیمه بدنه"
+      - "بازدید بدنه"
+      - "بازدید مشتری"
+      - "بازدید آنلاین"
+      - "سرقت درجا"
+      - "پاشیدن رنگ"
+      - "شکست شیشه"
+      - "افت قیمت"
+      - "فرانشیز بدنه"
+  fire:
+    label_fa: "آتش‌سوزی و حوادث"
+    default_cta_key: "fire"
+    excludes: ["motorcycle", "health", "travel"]
+    keywords:
+      - "آتش سوزی"
+      - "آتش‌سوزی"
+      - "زلزله"
+      - "سیل"
+      - "ترکیدگی لوله"
+      - "بیمه منزل"
+  travel:
+    label_fa: "بیمه مسافرتی"
+    default_cta_key: "travel"
+    excludes: ["motorcycle", "car_body", "fire"]
+    keywords:
+      - "بیمه مسافرتی"
+      - "مسافرتی"
+      - "شنگن"
+      - "سفر خارجی"
+  car_thirdparty:
+    label_fa: "شخص ثالث خودرو"
+    default_cta_key: "thirdparty"
+    excludes: ["motorcycle", "health", "fire", "travel"]
+    keywords:
+      - "شخص ثالث"
+      - "بیمه ثالث"
+      - "ثالث"
+      - "پراید"
+      - "پژو"
+      - "ماشین"
+      - "خودرو"
+      - "سواری"
+      - "کامیون"
+      - "وانت"
+      - "دیه"
+      - "کروکی"
+      - "بخشودگی"
+      - "دیرکرد"
+      - "راننده‌محور"
+      - "خسارت الکترونیکی"
+      - "گواهینامه"
+      - "پلاک"
+      - "سپر"
+  general:
+    label_fa: "عمومی بیمه"
+    default_cta_key: "contact"
+    excludes: []
+    keywords: []
+
+intent_keywords:
+  inspection_panel_support:
+    - "پنل کاربری"
+    - "عکس های که آنلاین"
+    - "عکس‌های آنلاین"
+    - "عکس های آنلاین"
+    - "مشاهده عکس"
+    - "تصاویر آپلود"
+    - "کد پیگیری"
+    - "رمز عبور"
+    - "پیامک تایید"
+    - "بازگشت وجه"
+    - "کیف پول"
+    - "پلاس بیمه"
+    - "اپلود"
+    - "آپلود"
+  injury_indicators:
+    - "شکستگی"
+    - "مهره"
+    - "خسارت جانی"
+    - "جرحی"
+    - "دیه"
+    - "فوت"
+    - "اورژانس"
+    - "پزشکی قانونی"
+    - "مصدوم"
+    - "بینی"
+  no_crooki_or_legal_triggers:
+    - "کروکی"
+    - "ندارم"
+    - "فوت"
+    - "گواهی"
+    - "شکایت"
+    - "دادگاه"
+    - "قضایی"
+  amnesty_and_penalty:
+    - "بخشودگی"
+    - "بخشوده"
+    - "بخشش"
+    - "دیرکرد"
+    - "جریمه"
+    - "بی بیمه"
+    - "بی‌بیمه"
+    - "بیمه نشده"
+    - "تمدید"
+    - "تمام شده"
+  electronic_claim:
+    - "الکترونیکی"
+    - "کاغذزدایی"
+    - "غیرحضوری خسارت"
+    - "۱ آذر"
+    - "1 آذر"
+    - "بدون کاغذ"
+  accident_property:
+    - "تصادف"
+    - "خسارت"
+    - "جرثقیل"
+    - "تعمیرگاه"
+    - "سپر"
+  installment:
+    - "قسط"
+    - "اقساط"
+    - "اقساطی"
+    - "چک صیادی"
+  coverage_and_tariff:
+    - "هزینه"
+    - "قیمت"
+    - "پوشش"
+    - "تعهدات"
+    - "سقف"
+    - "پرداخت"
+    - "فرانشیز"
+    - "حق بیمه"
+    - "نرخ"
+    - "درصد"
+  typo_or_editorial_feedback:
+    - "نوشتارتون"
+    - "تایپ"
+    - "اشتباه نوشتید"
+    - "مطعق"
+    - "غلط املایی"

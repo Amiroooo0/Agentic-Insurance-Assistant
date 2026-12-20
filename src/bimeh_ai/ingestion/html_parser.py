@@ -1,0 +1,210 @@
+"""Table-preserving HTML parser that extracts clean Markdown AND structured table matrices."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from bs4 import BeautifulSoup, NavigableString, Tag
+
+
+@dataclass
+class ParsedTable:
+    headers: list[str]
+    rows: list[list[str]]
+    caption: str = ""
+
+    def to_markdown(self) -> str:
+        if not self.headers and not self.rows:
+            return ""
+        cols = max(len(self.headers), max((len(r) for r in self.rows), default=0))
+        if cols == 0:
+            return ""
+        hdr = (self.headers + [""] * (cols - len(self.headers)))[:cols] if self.headers else [
+            f"ستون {i + 1}" for i in range(cols)
+        ]
+        sep = ["---"] * cols
+        lines = [
+            f"| {' | '.join(h.replace('|', ' / ') for h in hdr)} |",
+            f"| {' | '.join(sep)} |",
+        ]
+        for row in self.rows:
+            padded = (row + [""] * (cols - len(row)))[:cols]
+            lines.append(f"| {' | '.join(c.replace('|', ' / ') for c in padded)} |")
+        prefix = f"**جدول: {self.caption}**\n" if self.caption else ""
+        return prefix + "\n".join(lines)
+
+    def to_dict(self) -> dict:
+        return {"caption": self.caption, "headers": self.headers, "rows": self.rows}
+
+
+@dataclass
+class ParsedArticleHTML:
+    markdown: str
+    plain_text: str
+    tables: list[ParsedTable] = field(default_factory=list)
+    headings: list[dict[str, str]] = field(default_factory=list)
+    internal_links: list[dict[str, str]] = field(default_factory=list)
+
+
+_DROP_EXACT = {"فهرست مطالب", "Toggle", "بیشتر بخوانید:"}
+
+
+def _clean_cell(text: str) -> str:
+    return re.sub(r"\s+", " ", (text or "").replace("\xa0", " ")).strip()
+
+
+def _parse_table(tag: Tag) -> ParsedTable:
+    caption_el = tag.find("caption")
+    caption = _clean_cell(caption_el.get_text(" ", strip=True)) if caption_el else ""
+    headers: list[str] = []
+    rows: list[list[str]] = []
+
+    thead = tag.find("thead")
+    if thead:
+        tr = thead.find("tr")
+        if tr:
+            headers = [_clean_cell(c.get_text(" ", strip=True)) for c in tr.find_all(["th", "td"])]
+
+    body_trs = tag.find("tbody").find_all("tr") if tag.find("tbody") else tag.find_all("tr")
+    for idx, tr in enumerate(body_trs):
+        cells = [_clean_cell(c.get_text(" ", strip=True)) for c in tr.find_all(["th", "td"])]
+        if not any(cells):
+            continue
+        if not headers and idx == 0 and (tr.find("th") or len(body_trs) > 1):
+            headers = cells
+            continue
+        rows.append(cells)
+
+    return ParsedTable(headers=headers, rows=rows, caption=caption)
+
+
+def parse_article_html(html: str, *, base_domain: str = "bimeh.com") -> ParsedArticleHTML:
+    """Converts WordPress HTML to structure-preserving Markdown while capturing tables, headings, and links."""
+    soup = BeautifulSoup(html or "", "lxml")
+    for bad in soup.find_all(["script", "style", "noscript", "svg", "iframe"]):
+        bad.decompose()
+
+    # Remove TOC widgets that create noisy chunks
+    for toc in soup.select(".lwptoc, .ez-toc-container, #ez-toc-container, .table-of-contents"):
+        toc.decompose()
+
+    headings: list[dict[str, str]] = []
+    for h in soup.find_all(["h1", "h2", "h3", "h4"]):
+        txt = _clean_cell(h.get_text(" ", strip=True))
+        if txt and txt not in _DROP_EXACT:
+            headings.append({"level": h.name, "text": txt})
+
+    internal_links: list[dict[str, str]] = []
+    seen_hrefs: set[str] = set()
+    for a in soup.find_all("a", href=True):
+        href = str(a["href"]).strip()
+        if base_domain in href and href.startswith("http") and href not in seen_hrefs:
+            seen_hrefs.add(href)
+            internal_links.append({"url": href, "anchor": _clean_cell(a.get_text(" ", strip=True))[:120]})
+
+    tables: list[ParsedTable] = []
+    parts: list[str] = []
+
+    def _walk(node: Tag | NavigableString) -> None:
+        if isinstance(node, NavigableString):
+            txt = _clean_cell(str(node))
+            if txt and txt not in _DROP_EXACT:
+                parts.append(txt)
+            return
+        if not isinstance(node, Tag):
+            return
+        name = node.name.lower()
+        if name == "table":
+            tbl = _parse_table(node)
+            md = tbl.to_markdown()
+            if md:
+                tables.append(tbl)
+                parts.append("\n" + md + "\n")
+            return
+        if name in ("h1", "h2", "h3", "h4"):
+            txt = _clean_cell(node.get_text(" ", strip=True))
+            if txt and txt not in _DROP_EXACT:
+                level_num = int(name[1])
+                parts.append(f"\n{'#' * level_num} {txt}\n")
+            return
+        if name == "li":
+            txt = _clean_cell(node.get_text(" ", strip=True))
+            if txt and txt not in _DROP_EXACT:
+                parts.append(f"- {txt}")
+            return
+        if name == "p":
+            txt = _clean_cell(node.get_text(" ", strip=True))
+            if txt and txt not in _DROP_EXACT:
+                parts.append(txt)
+            return
+        if name in ("ul", "ol", "div", "section", "article", "main", "body", "blockquote"):
+            for child in node.children:
+                _walk(child)
+            return
+        txt = _clean_cell(node.get_text(" ", strip=True))
+        if txt and txt not in _DROP_EXACT:
+            parts.append(txt)
+
+    root = soup.body if soup.body else soup
+    _walk(root)
+
+    markdown = re.sub(r"\n{3,}", "\n\n", "\n".join(parts)).strip()
+    plain_text = re.sub(r"\s+", " ", soup.get_text(" ", strip=True)).strip()
+    return ParsedArticleHTML(
+        markdown=markdown,
+        plain_text=plain_text,
+        tables=tables,
+        headings=headings,
+        internal_links=internal_links[:80],
+    )
+
+
+def chunk_markdown(markdown: str, *, max_chars: int = 950, overlap_lines: int = 2) -> list[str]:
+    """Chunks Markdown while keeping tables intact inside single chunks whenever feasible."""
+    blocks: list[str] = []
+    cur_table: list[str] = []
+    in_table = False
+
+    for line in (markdown or "").splitlines():
+        stripped = line.strip()
+        if not stripped:
+            if in_table and cur_table:
+                blocks.append("\n".join(cur_table))
+                cur_table = []
+                in_table = False
+            continue
+        is_table_line = stripped.startswith("|") and stripped.endswith("|")
+        if is_table_line:
+            in_table = True
+            cur_table.append(stripped)
+        else:
+            if in_table and cur_table:
+                blocks.append("\n".join(cur_table))
+                cur_table = []
+                in_table = False
+            blocks.append(stripped)
+    if cur_table:
+        blocks.append("\n".join(cur_table))
+
+    chunks: list[str] = []
+    buf: list[str] = []
+    buf_len = 0
+    for blk in blocks:
+        is_atomic_table = blk.startswith("|")
+        if is_atomic_table and len(blk) <= 1800:
+            if buf:
+                chunks.append("\n".join(buf))
+                buf, buf_len = [], 0
+            chunks.append(blk)
+            continue
+        if buf_len + len(blk) > max_chars and buf:
+            chunks.append("\n".join(buf))
+            tail = [ln for ln in buf[-overlap_lines:] if not ln.startswith("|")] if overlap_lines > 0 else []
+            buf = list(tail)
+            buf_len = sum(len(x) for x in buf)
+        buf.append(blk)
+        buf_len += len(blk)
+    if buf:
+        chunks.append("\n".join(buf))
+    return [c for c in chunks if len(c.strip()) >= 40]

@@ -1,0 +1,63 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bimeh-sovereign-ai"
+version = "1.0.0"
+description = "Sovereign multi-agent insurance operations, temporal RAG, autonomous GEO auditor, and MCP sidecar suite built on public bimeh.com/mag data and synthetic documents."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+  "pydantic>=2.8.0",
+  "pydantic-settings>=2.4.0",
+  "requests>=2.32.0",
+  "httpx>=0.27.0",
+  "beautifulsoup4>=4.12.0",
+  "lxml>=5.2.0",
+  "pyyaml>=6.0.1",
+  "jdatetime>=5.0.0",
+  "rank-bm25>=0.2.2",
+  "numpy>=1.26.0",
+  "qdrant-client>=1.11.0",
+  "sentence-transformers>=3.0.0",
+  "torch>=2.3.0",
+  "langgraph>=0.2.60",
+  "fastapi>=0.115.0",
+  "uvicorn[standard]>=0.30.0",
+  "python-multipart>=0.0.9",
+  "mcp>=1.2.0",
+  "pillow>=10.4.0",
+  "jsonschema>=4.23.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3.0",
+  "pytest-asyncio>=0.24.0",
+  "ruff>=0.6.0",
+  "mypy>=1.11.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 108
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+warn_unused_ignores = true
