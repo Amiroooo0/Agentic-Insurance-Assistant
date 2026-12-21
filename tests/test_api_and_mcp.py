@@ -114,13 +114,21 @@ def test_public_tunnel_cors_auth_ratelimit_and_guards(monkeypatch):
         )
         assert r_400.status_code == 400
 
-        # Tunneled memory review blocked with 403
+        # Tunneled memory review blocked with 403 (both Cloudflare and generic reverse-proxy headers)
         r_403 = client.post(
             "/api/v1/memory/fakeid/review",
             headers={"X-Demo-Key": "secret-pass", "CF-Connecting-IP": "198.51.100.5"},
             json={"action": "approve"},
         )
         assert r_403.status_code == 403
+        r_403_xff = client.post(
+            "/api/v1/memory/fakeid/review",
+            headers={"X-Demo-Key": "secret-pass", "X-Forwarded-For": "198.51.100.6, 127.0.0.1"},
+            json={"action": "approve"},
+        )
+        assert r_403_xff.status_code == 403
+        h_xff = client.get("/api/v1/health", headers={"X-Forwarded-For": "198.51.100.6"}).json()
+        assert h_xff["public_tunnel"] is True
 
         # Rate limiter enforces per-IP limit across tunneled requests
         lim = api_main.SlidingWindowRateLimiter(1)

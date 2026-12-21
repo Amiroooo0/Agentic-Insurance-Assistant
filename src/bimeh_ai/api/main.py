@@ -171,11 +171,23 @@ def _client_ip(request: Request) -> str:
         cf_ip = (request.headers.get("cf-connecting-ip") or "").strip()
         if cf_ip:
             return cf_ip
+        xff = (request.headers.get("x-forwarded-for") or "").strip()
+        if xff:
+            return xff.split(",")[0].strip()
+        xri = (request.headers.get("x-real-ip") or "").strip()
+        if xri:
+            return xri
     return peer
 
 
 def _is_tunneled(request: Request) -> bool:
-    return bool(request.headers.get("cf-connecting-ip") or request.headers.get("cf-ray"))
+    return bool(
+        request.headers.get("cf-connecting-ip")
+        or request.headers.get("cf-ray")
+        or request.headers.get("x-forwarded-for")
+        or request.headers.get("x-forwarded-host")
+        or request.headers.get("x-real-ip")
+    )
 
 
 def _normalize_model_tag(name: str) -> str:

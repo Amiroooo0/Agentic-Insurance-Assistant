@@ -150,9 +150,17 @@ export default function App() {
       if (keyInput.trim()) headers["X-Demo-Key"] = keyInput.trim();
       const r = await fetch(`${clean}/api/v1/health`, {
         headers,
-        signal: AbortSignal.timeout(4500),
+        signal: AbortSignal.timeout(12000),
       });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      if (!r.ok) {
+        if (r.status === 530) {
+          throw new Error("TUNNEL_530");
+        }
+        if (r.status === 502 || r.status === 504) {
+          throw new Error(`TUNNEL_${r.status}`);
+        }
+        throw new Error(`HTTP_${r.status}`);
+      }
       const j = await r.json();
       const q = j.gpu_queue ?? { active: 0, waiting: 0 };
       const needKey = Boolean(j.auth_required);
@@ -187,7 +195,7 @@ export default function App() {
           }
         }
       }
-      const modeLbl = j.public_tunnel ? "تونل HTTPS Cloudflare" : "لوکال";
+      const modeLbl = j.public_tunnel ? "تونل HTTPS عمومی" : "لوکال";
       const qLbl = `صف: ${toFaDigits(q.active)} فعال / ${toFaDigits(q.waiting)} منتظر`;
       const vLbl = j.vision_available ? ` • صدور-یار: ${j.vision_model}` : " • بدون مدل بینایی";
       setSidecarInfo(
@@ -204,13 +212,27 @@ export default function App() {
             : "Sidecar متصل شد اما سرویس Ollama پاسخ نداد.",
         );
       }
-    } catch {
+    } catch (e) {
       setBackendReachable(false);
       setSidecarConnected(false);
       setVisionAvailable(false);
       if (!silent) {
-        setSidecarInfo("سرور GPU در دسترس نیست؛ موتور زنده مرورگر فعال است.");
-        notify("سرور GPU پیدا نشد — همچنان می‌توانید آزادانه با موتور زنده مرورگر کار کنید.");
+        const code = e instanceof Error ? e.message : "";
+        const errName = e instanceof Error ? e.name : "";
+        if (code === "TUNNEL_530") {
+          setSidecarInfo("تونل Cloudflare متصل نیست (HTTP 530 / Error 1033)؛ اسکریپت را با --provider localhostrun اجرا کنید.");
+          notify("تونل Cloudflare خطای 530/1033 داد — اتصال edge برقرار نشده است.");
+        } else if (code.startsWith("TUNNEL_")) {
+          const st = code.replace("TUNNEL_", "");
+          setSidecarInfo(`تونل پاسخ داد اما سرور محلی در دسترس نبود (HTTP ${st}).`);
+          notify(`سرور محلی پشت تونل پاسخ نداد (HTTP ${st}).`);
+        } else if (errName === "TimeoutError" || errName === "AbortError") {
+          setSidecarInfo("زمان انتظار اتصال به پایان رسید (کندی شبکه/تونل)؛ موتور مرورگر فعال است.");
+          notify("زمان اتصال به پایان رسید — دوباره تلاش کنید یا وضعیت تونل را بررسی کنید.");
+        } else {
+          setSidecarInfo("سرور GPU در دسترس نیست؛ موتور زنده مرورگر فعال است.");
+          notify("سرور GPU پیدا نشد — همچنان می‌توانید آزادانه با موتور زنده مرورگر کار کنید.");
+        }
       }
     }
   }
