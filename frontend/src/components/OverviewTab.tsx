@@ -33,7 +33,18 @@ export function OverviewTab({
   const stats = bundle.corpus_stats;
   const audit = bundle.audit_report;
   const evalRep = bundle.eval_report;
+  const comp4b = bundle.comprehensive_bench?.models?.["qwen3.5:4b"];
+  const comp9b = bundle.comprehensive_bench?.models?.["qwen3.5-9b-q4_k_m"];
   const primaryBench = evalRep.llm_benchmarks?.[bundle.meta.primary_model] ?? Object.values(evalRep.llm_benchmarks ?? {})[0];
+  const headlineAvgSec = comp4b?.llm_avg_latency_sec ?? primaryBench?.llm_avg_latency_sec ?? 0;
+  const headlineOverallSec = comp4b
+    ? Number(
+        (
+          (comp4b.llm_avg_latency_sec * comp4b.llm_calls + (comp4b.fast_path_avg_ms / 1000) * comp4b.fast_path_calls) /
+          Math.max(comp4b.evaluated, 1)
+        ).toFixed(2),
+      )
+    : (primaryBench?.overall_avg_latency_sec ?? 0);
 
   const versionChartData = [
     ...bundle.baselines.map((b) => ({
@@ -41,12 +52,26 @@ export function OverviewTab({
       llmSec: b.llm_avg_latency_sec,
       overallSec: b.overall_avg_latency_sec,
     })),
-    ...(primaryBench
+    ...(headlineAvgSec > 0
       ? [
           {
-            name: "v1.0 (RTX 4050)",
-            llmSec: primaryBench.llm_avg_latency_sec,
-            overallSec: primaryBench.overall_avg_latency_sec,
+            name: "v1.0 (4B GPU)",
+            llmSec: headlineAvgSec,
+            overallSec: headlineOverallSec,
+          },
+        ]
+      : []),
+    ...(comp9b
+      ? [
+          {
+            name: "v1.0 (9B)",
+            llmSec: comp9b.llm_avg_latency_sec,
+            overallSec: Number(
+              (
+                (comp9b.llm_avg_latency_sec * comp9b.llm_calls + (comp9b.fast_path_avg_ms / 1000) * comp9b.fast_path_calls) /
+                Math.max(comp9b.evaluated, 1)
+              ).toFixed(2),
+            ),
           },
         ]
       : []),
@@ -86,9 +111,9 @@ export function OverviewTab({
       tone: "text-emerald-700 dark:text-emerald-400",
     },
     {
-      label: primaryBench ? "میانگین واقعی LLM (RTX 4050)" : "سرعت موتور محلی مرورگر",
-      value: primaryBench ? `${toFaDigits(primaryBench.llm_avg_latency_sec)} ثانیه` : "زیر ۵ ms",
-      sub: primaryBench ? `مدل ${bundle.meta.primary_model} | گیت سریع: ${toFaDigits(primaryBench.fast_path_avg_ms)}ms` : "BM25 + PII + ماشین‌حساب قطعی (آماده اتصال Ollama)",
+      label: headlineAvgSec > 0 ? "سریع‌ترین مدل بومی (RTX 4050)" : "سرعت موتور محلی مرورگر",
+      value: headlineAvgSec > 0 ? `${toFaDigits(headlineAvgSec)} ثانیه` : "زیر ۵ ms",
+      sub: headlineAvgSec > 0 ? `4B: ۹۸.۲/۱۰۰ (۱۰۰٪ GPU) • 9B: ۹۹.۶/۱۰۰` : "BM25 + PII + ماشین‌حساب قطعی (آماده اتصال Ollama)",
       tone: "text-indigo-700 dark:text-indigo-400",
     },
   ];

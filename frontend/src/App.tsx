@@ -21,7 +21,7 @@ import { SidecarTab } from "./components/SidecarTab";
 import { SodourYarTab } from "./components/SodourYarTab";
 import { TimeMachineTab } from "./components/TimeMachineTab";
 import { toFaDigits } from "./lib/persian";
-import type { RoleLens, StudioBundle } from "./types";
+import type { LocalModelOption, RoleLens, StudioBundle } from "./types";
 
 const NAV_ITEMS = [
   { id: "overview", label: "داشبورد اجرایی", icon: LayoutDashboard },
@@ -63,6 +63,24 @@ export default function App() {
   const [sidecarConnected, setSidecarConnected] = useState(false);
   const [sidecarInfo, setSidecarInfo] = useState("");
   const [authNeeded, setAuthNeeded] = useState(false);
+  const [availableModels, setAvailableModels] = useState<LocalModelOption[]>([]);
+  const [selectedModel, setSelectedModel] = useState(() => {
+    try {
+      return sessionStorage.getItem("nhb_selected_model") || "qwen3.5:4b";
+    } catch {
+      return "qwen3.5:4b";
+    }
+  });
+
+  function chooseModel(modelId: string) {
+    setSelectedModel(modelId);
+    try {
+      sessionStorage.setItem("nhb_selected_model", modelId);
+    } catch {
+      // ignore restricted storage
+    }
+    notify(`مدل فعال برای پردازش بعدی: ${modelId}`);
+  }
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
@@ -129,11 +147,25 @@ export default function App() {
       }
       setSidecarUrl(clean);
       setSidecarConnected(Boolean(j.ollama_connected));
+      const serverModels: LocalModelOption[] = Array.isArray(j.available_models) ? j.available_models : [];
+      if (serverModels.length > 0) {
+        setAvailableModels(serverModels);
+        if (!serverModels.some((m) => m.id === selectedModel)) {
+          const def = serverModels.find((m) => m.id === j.default_model)?.id ?? serverModels[0].id;
+          setSelectedModel(def);
+          try {
+            sessionStorage.setItem("nhb_selected_model", def);
+          } catch {
+            // ignore
+          }
+        }
+      }
       const modeLbl = j.public_tunnel ? "تونل HTTPS Cloudflare" : "لوکال";
       const qLbl = `صف: ${toFaDigits(q.active)} فعال / ${toFaDigits(q.waiting)} منتظر`;
+      const mdlCountLbl = serverModels.length ? ` • ${toFaDigits(serverModels.length)} مدل آماده` : "";
       setSidecarInfo(
         j.ollama_connected
-          ? `متصل (${modeLbl}) • مدل: ${j.default_model} • ${qLbl} • سقف: ${toFaDigits(j.rate_limit_per_min ?? 6)}/دقیقه`
+          ? `متصل (${modeLbl})${mdlCountLbl} • ${qLbl} • سقف: ${toFaDigits(j.rate_limit_per_min ?? 6)}/دقیقه`
           : `Sidecar متصل است اما Ollama خاموش است • موتور مرورگر فعال می‌ماند`,
       );
       if (!silent) {
@@ -207,7 +239,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+    <div className="min-h-screen overflow-x-clip bg-slate-50 dark:bg-slate-950">
       {/* Top Executive Header */}
       <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 lg:px-6">
@@ -256,12 +288,25 @@ export default function App() {
               onClick={() => setShowConnect(!showConnect)}
               className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                 sidecarConnected
-                  ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
                   : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               }`}
             >
-              <PlugZap className="h-3.5 w-3.5" />
-              {sidecarConnected ? "GPU زنده متصل" : "اتصال سرور بومی"}
+              {sidecarConnected ? (
+                <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+              ) : (
+                <PlugZap className="h-3.5 w-3.5" />
+              )}
+              {sidecarConnected ? (
+                <span className="flex items-center gap-1.5">
+                  GPU زنده
+                  <bdi className="hidden rounded bg-emerald-200/70 px-1.5 py-0.5 font-mono text-[10px] sm:inline dark:bg-emerald-900">
+                    {selectedModel}
+                  </bdi>
+                </span>
+              ) : (
+                "اتصال سرور بومی"
+              )}
             </button>
 
             <button
@@ -310,6 +355,22 @@ export default function App() {
                   قطع اتصال
                 </button>
               )}
+              {sidecarConnected && availableModels.length > 0 && (
+                <label className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
+                  مدل:
+                  <select
+                    value={selectedModel}
+                    onChange={(e) => chooseModel(e.target.value)}
+                    className="ltr-box rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                  >
+                    {availableModels.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.id} ({m.score_100}/100 • ~{m.p50_sec}s)
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {sidecarInfo && <span className="text-slate-600 dark:text-slate-300">{sidecarInfo}</span>}
             </div>
           </div>
@@ -324,8 +385,8 @@ export default function App() {
       {/* Main Layout */}
       <div className="mx-auto grid max-w-[1440px] gap-6 px-4 py-6 lg:grid-cols-12 lg:px-6">
         {/* Sidebar Navigation */}
-        <aside className="lg:col-span-3 xl:col-span-2">
-          <nav className="flex gap-2 overflow-x-auto pb-2 lg:sticky lg:top-24 lg:flex-col lg:overflow-visible lg:pb-0">
+        <aside className="min-w-0 lg:col-span-3 xl:col-span-2">
+          <nav className="no-scrollbar flex max-w-full gap-2 overflow-x-auto pb-2 lg:sticky lg:top-24 lg:flex-col lg:overflow-visible lg:pb-0">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active = tab === item.id;
@@ -349,7 +410,7 @@ export default function App() {
         </aside>
 
         {/* Active Workspace */}
-        <main className="min-w-0 lg:col-span-9 xl:col-span-10">
+        <main key={tab} className="panel-fade min-w-0 lg:col-span-9 xl:col-span-10">
           {tab === "overview" && <OverviewTab bundle={bundle} role={role} onNavigate={setTab} />}
           {tab === "playground" && (
             <PlaygroundTab
@@ -357,6 +418,9 @@ export default function App() {
               sidecarUrl={sidecarUrl}
               sidecarConnected={sidecarConnected}
               demoKey={demoKey}
+              availableModels={availableModels}
+              selectedModel={selectedModel}
+              onSelectModel={chooseModel}
               onDisconnected={() => {
                 setSidecarConnected(false);
                 setSidecarInfo("ارتباط با سرور GPU قطع شد؛ موتور زنده مرورگر فعال است.");

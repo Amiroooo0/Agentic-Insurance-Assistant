@@ -28,10 +28,10 @@ export function SodourYarTab({
 
   const statusUI = (st: string) => {
     if (st === "ready_for_issuance")
-      return { lbl: "تأیید و آماده صدور", cls: "bg-emerald-50 text-emerald-800 border-emerald-200", icon: CheckCircle2 };
+      return { lbl: "تأیید و آماده صدور", cls: "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800", icon: CheckCircle2 };
     if (st === "hold_for_review")
-      return { lbl: "توقف موقت (نیاز به بررسی)", cls: "bg-amber-50 text-amber-800 border-amber-200", icon: AlertTriangle };
-    return { lbl: "مسدود — تناقض منطقی", cls: "bg-rose-50 text-rose-800 border-rose-200", icon: AlertOctagon };
+      return { lbl: "توقف موقت (نیاز به بررسی)", cls: "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800", icon: AlertTriangle };
+    return { lbl: "مسدود — تناقض منطقی", cls: "bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800", icon: AlertOctagon };
   };
 
   if (!active || !editable || !liveVerdict) return null;
@@ -202,26 +202,46 @@ export function SodourYarTab({
             </div>
           )}
 
-          {/* Fanavaran JSON payload */}
-          <div className="rounded-xl bg-slate-950 p-3">
-            <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-400">
-              <span>JSON خروجی استاندارد برای درگاه صدور فناوران</span>
-              <button
-                type="button"
-                onClick={async () => {
-                  const ok = await copyToClipboard(JSON.stringify(active.verdict.fanavaran_ready_payload, null, 2));
-                  if (ok) onToast("ساختار JSON صدور-یار کپی شد.");
-                }}
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-slate-100"
-              >
-                <Copy className="h-3 w-3" />
-                کپی
-              </button>
-            </div>
-            <pre className="ltr-box max-h-40 overflow-auto text-[11px] leading-5 text-emerald-300">
-              {JSON.stringify(active.verdict.fanavaran_ready_payload, null, 2)}
-            </pre>
-          </div>
+          {/* Live Fanavaran JSON payload (synced instantaneously with field edits!) */}
+          {(() => {
+            const livePayload = {
+              ...active.verdict.fanavaran_ready_payload,
+              canAutoProceed: liveVerdict.status === "ready_for_issuance",
+              vehicle: {
+                vin: editable.vin.trim().toUpperCase(),
+                plate: editable.plate.trim(),
+                model: editable.brand_model.trim(),
+                productionYearJalali: editable.production_year_jalali.trim(),
+                cylinders: editable.cylinders,
+                usage: editable.usage,
+                fuelType: editable.fuel_type,
+                color: editable.color,
+              },
+              riskFlags: liveVerdict.issues.map((i) => i.code),
+              referenceDateJalali: bundle.meta.generated_at_jalali || "1405/09/29",
+            };
+            return (
+              <div className="rounded-xl bg-slate-950 p-3">
+                <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-400">
+                  <span>JSON زنده برای درگاه صدور فناوران (هماهنگ با ویرایش)</span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await copyToClipboard(JSON.stringify(livePayload, null, 2));
+                      if (ok) onToast("ساختار JSON صدور-یار کپی شد.");
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-slate-100 hover:bg-slate-700"
+                  >
+                    <Copy className="h-3 w-3" />
+                    کپی
+                  </button>
+                </div>
+                <pre className="ltr-box max-h-44 overflow-auto text-[11px] leading-5 text-emerald-300">
+                  {JSON.stringify(livePayload, null, 2)}
+                </pre>
+              </div>
+            );
+          })()}
         </div>
       </div>
     </div>

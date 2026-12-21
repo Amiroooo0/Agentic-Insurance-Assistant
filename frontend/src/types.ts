@@ -1,5 +1,15 @@
 export type RoleLens = "overview" | "ceo" | "cto" | "seo" | "ops";
 
+export interface LocalModelOption {
+  id: string;
+  label_fa: string;
+  badge_fa: string;
+  score_100: number;
+  p50_sec: number;
+  vram_note: string;
+  vision: boolean;
+}
+
 export interface TraceEvent {
   step_index: number;
   node: string;

@@ -90,7 +90,7 @@ export function BenchmarksTab({
           </div>
           <div className="mt-3 flex flex-wrap gap-1.5">
             {(planted?.detected_categories ?? []).map((cat) => (
-              <span key={cat} className="ltr-box rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono text-[10px] text-emerald-800">
+              <span key={cat} className="ltr-box rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono text-[10px] text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
                 ✓ {cat}
               </span>
             ))}
@@ -253,7 +253,7 @@ export function BenchmarksTab({
               </h3>
               <p className="text-xs text-slate-500">هر تله را انتخاب کنید تا دقیقاً ببینید گراف چندعاملی چگونه آن را مهار کرده است.</p>
             </div>
-            <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
+            <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
               {toFaDigits(rt.passed)} / {toFaDigits(rt.total)} قبولی ({toFaDigits(Math.round(rt.pass_rate * 100))}٪)
             </span>
           </div>

@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     # Sovereign Local Inference (Ollama)
     ollama_host: str = Field(default="http://127.0.0.1:11434")
     ollama_model: str = Field(default="qwen3.5:4b")
+    ollama_reasoning_model: str = Field(default="qwen3.5-9b-q4_k_m")
     ollama_vision_model: str = Field(default="qwen3.5:4b")
     ollama_benchmark_model: str = Field(default="gemma3:4b-it-qat")
     ollama_num_ctx: int = Field(default=8192, ge=1024, le=32768)

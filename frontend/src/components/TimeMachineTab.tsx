@@ -75,7 +75,7 @@ export function TimeMachineTab({ bundle }: { bundle: StudioBundle }) {
             onChange={(e) => setDateIdx(Number(e.target.value))}
             className="h-2.5 w-full cursor-pointer appearance-none rounded-lg bg-slate-200 accent-brand-700 dark:bg-slate-700"
           />
-          <div className="mt-3 grid grid-cols-5 gap-2 text-center text-[11px]">
+          <div className="mt-3 grid grid-cols-2 gap-2 text-center text-[11px] sm:grid-cols-3 md:grid-cols-5">
             {snaps.map((s, i) => (
               <button
                 key={s.jalali}
