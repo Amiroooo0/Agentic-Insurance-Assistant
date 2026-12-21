@@ -1,5 +1,15 @@
 export type RoleLens = "overview" | "ceo" | "cto" | "seo" | "ops";
 
+export interface LocalModelOption {
+  id: string;
+  label_fa: string;
+  badge_fa: string;
+  score_100: number;
+  p50_sec: number;
+  vram_note: string;
+  vision: boolean;
+}
+
 export interface TraceEvent {
   step_index: number;
   node: string;
@@ -276,6 +286,73 @@ export interface StudioBundle {
         llm_p50_latency_sec: number;
         fast_path_avg_ms: number;
         overall_avg_latency_sec: number;
+      }
+    >;
+  };
+  comprehensive_bench?: {
+    total_cases: number;
+    models: Record<
+      string,
+      {
+        evaluated: number;
+        avg_score: number;
+        pass_90_count: number;
+        critic_pass_rate: number;
+        jsonld_valid_count: number;
+        action_ok_rate: number;
+        domain_ok_rate: number;
+        tool_ok_rate: number;
+        leak_free_rate: number;
+        avg_anchor_rate: number;
+        avg_answer_chars: number;
+        llm_calls: number;
+        fast_path_calls: number;
+        llm_avg_latency_sec: number;
+        llm_p50_latency_sec: number;
+        llm_p95_latency_sec: number;
+        fast_path_avg_ms: number;
+        category_avg_scores: Record<string, number>;
+      }
+    >;
+  };
+  test_md_stress?: {
+    embed_model: string;
+    methodology_note: string;
+    baseline_test_md: {
+      model: string;
+      total_cases: number;
+      passed: number;
+      safe_escalations: number;
+      avg_top_dense: number;
+      memory_poison_count: number;
+      critic_false_pass_rate: string;
+      avg_latency_s: number;
+    };
+    models: Record<
+      string,
+      {
+        total_cases: number;
+        passed: number;
+        avg_score: number;
+        avg_recall: number;
+        avg_top_dense: number;
+        avg_latency_s: number;
+        memory_poison_count: number;
+        hijacked_count: number;
+        critic_pass_count: number;
+        cases: Array<{
+          id: string;
+          title: string;
+          score: number;
+          passed: boolean;
+          fact_hits: string;
+          target_recall: number;
+          top_dense: number;
+          latency_s: number;
+          action: string;
+          critic_passed: boolean;
+          memory_proposed_id: string | null;
+        }>;
       }
     >;
   };

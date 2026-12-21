@@ -1,0 +1,500 @@
+"""Deterministic, sandboxed arithmetic & reusable insurance formula calculators (zero LLM math, zero eval())."""
+
+from __future__ import annotations
+
+import ast
+import operator
+import re
+from typing import Any
+
+from bimeh_ai.core.persian import normalize_digits, normalize_persian, to_persian_digits
+
+_BIN_OPS: dict[type[ast.operator], Any] = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+}
+_UNARY_OPS: dict[type[ast.unaryop], Any] = {
+    ast.UAdd: operator.pos,
+    ast.USub: operator.neg,
+}
+_FUNCS: dict[str, Any] = {"min": min, "max": max, "round": round}
+
+
+def safe_eval_math(expr: str) -> float:
+    """Safely evaluates pure arithmetic expressions (min/max/round/+/-/*//) via AST without eval()."""
+    tree = ast.parse(expr.strip(), mode="eval")
+
+    def _eval(node: ast.AST) -> float:
+        if isinstance(node, ast.Expression):
+            return _eval(node.body)
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+            return float(node.value)
+        if isinstance(node, ast.BinOp) and type(node.op) in _BIN_OPS:
+            return float(_BIN_OPS[type(node.op)](_eval(node.left), _eval(node.right)))
+        if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY_OPS:
+            return float(_UNARY_OPS[type(node.op)](_eval(node.operand)))
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in _FUNCS
+            and not node.keywords
+        ):
+            args = [_eval(a) for a in node.args]
+            return float(_FUNCS[node.func.id](*args))
+        raise ValueError(f"Unsupported arithmetic AST node: {type(node).__name__}")
+
+    return _eval(tree)
+
+
+def calc_lasik_diopters(query: str) -> dict[str, Any] | None:
+    """Extracts right/left eye sphere + astigmatism and applies sphere + 0.5 * astigmatism >= 3.0 per eye."""
+    q = normalize_persian(normalize_digits(query)).replace("٫", ".").replace("،", ",")
+    if not any(w in q for w in ("لیزیک", "لازک", "استیگمات", "نزدیک بینی", "دیوپتر")):
+        return None
+
+    eye_pat = r"(?:نزدیک\s*بینی|شماره\s*چشم)\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*(?:و|،|,)?\s*[آا]ستیگمات\s*[:\-]?\s*(\d+(?:\.\d+)?)"
+    right_m = re.search(r"چشم\s*راست[^؛\n]{0,40}?" + eye_pat, q)
+    left_m = re.search(r"چشم\s*چپ[^؛\n]{0,40}?" + eye_pat, q)
+    if not right_m and not left_m:
+        return None
+
+    results: dict[str, Any] = {
+        "formula": "effective_diopter = abs(sphere) + 0.5 * abs(astigmatism) (threshold >= 3.0 per eye)",
+        "eyes": {},
+        "computed_numbers": [],
+    }
+    lines: list[str] = []
+    for side, m, label_fa in (("right", right_m, "چشم راست"), ("left", left_m, "چشم چپ")):
+        if not m:
+            continue
+        sph = float(m.group(1))
+        astig = float(m.group(2))
+        eff = round(safe_eval_math(f"{sph} + 0.5 * {astig}"), 3)
+        qualifies = eff >= 3.0
+        results["eyes"][side] = {
+            "sphere": sph,
+            "astigmatism": astig,
+            "effective_diopter": eff,
+            "qualifies_ge_3": qualifies,
+        }
+        results["computed_numbers"].extend([str(eff), f"{eff:g}"])
+        lines.append(
+            f"{label_fa}: {sph:g} + 0.5 × {astig:g} = {eff:g} دیوپتر "
+            f"({'مشمول حد نصاب ≥ ۳' if qualifies else 'فاقد حد نصاب (< ۳)'})"
+        )
+    results["summary_fa"] = " | ".join(lines)
+    return results
+
+
+def calc_samas_fuel_quota(query: str) -> dict[str, Any] | None:
+    """Computes SAMAS monthly dual-fuel / petrol credit with 180 L hard monthly cap."""
+    q = normalize_persian(normalize_digits(query)).replace("٬", "").replace(",", "")
+    if not any(w in q for w in ("سماس", "سهمیه بنزین", "پیمایش")):
+        return None
+    m_km = re.search(r"(\d{3,5})\s*کیلومتر", q)
+    if not m_km:
+        return None
+    km = int(m_km.group(1))
+    is_dual = "دوگانه" in q or "cng" in q.lower()
+    rate_per_100 = 5.25 if is_dual else 7.5
+    raw_l = round(safe_eval_math(f"({km} / 100) * {rate_per_100}"), 2)
+    cap_l = 180
+    final_l = int(round(safe_eval_math(f"min({raw_l}, {cap_l})")))
+    return {
+        "km": km,
+        "fuel_type": "dual_fuel" if is_dual else "petrol",
+        "rate_per_100km_liters": rate_per_100,
+        "raw_liters": raw_l,
+        "monthly_cap_liters": cap_l,
+        "final_liters": final_l,
+        "cap_applied": raw_l > cap_l,
+        "computed_numbers": [str(raw_l).rstrip("0").rstrip("."), str(final_l), str(cap_l)],
+        "summary_fa": (
+            f"برای {to_persian_digits(km)} کیلومتر پیمایش ({'دوگانه‌سوز' if is_dual else 'بنزینی'}، نرخ {rate_per_100} لیتر به ازای هر ۱۰۰ کیلومتر): "
+            f"محاسبه خام = {raw_l:g} لیتر، اما با سقف ماهانه {cap_l} لیتر، سهمیه واریزی دقیق = {final_l} لیتر است."
+        ),
+    }
+
+
+def calc_social_security_monthly_1405(query: str) -> dict[str, Any] | None:
+    """Computes exact 1405 self-employed Social Security contribution + per-person healthcare fee."""
+    q = normalize_persian(normalize_digits(query))
+    if not any(w in q for w in ("مشاغل ازاد", "مشاغل آزاد", "خویش فرما", "بیمه اختیاری")):
+        return None
+    if not any(w in q for w in ("چقدر باید واریز", "مبلغ", "واریز کنم", "دفترچه درمان", "سرانه درمان")):
+        return None
+    m_rate = re.search(r"(\d{2})\s*(?:درصد|%)", q)
+    if not m_rate:
+        return None
+    rate_pct = int(m_rate.group(1))
+    is_31 = "31" in q or "۳۱" in q or "31 روزه" in q
+    # Canonical 1405 monthly figures (validated across bimeh.com/mag posts 3352, 3186, 5037)
+    base_map_31 = {12: 2_061_568, 14: 2_405_162, 18: 3_092_352, 27: 4_638_528}
+    base_map_30 = {12: 1_995_066, 14: 2_327_577, 18: 2_992_599, 27: 4_488_898}
+    base_map = base_map_31 if is_31 else base_map_30
+    if rate_pct not in base_map:
+        return None
+
+    m_ppl = re.search(r"(\d+)\s*نفر", q)
+    people = int(m_ppl.group(1)) if m_ppl else (1 if "درمان" in q else 0)
+    per_person_health = 235_800
+    base_toman = base_map[rate_pct]
+    health_toman = int(safe_eval_math(f"{people} * {per_person_health}"))
+    total_toman = int(safe_eval_math(f"{base_toman} + {health_toman}"))
+    return {
+        "rate_pct": rate_pct,
+        "days_in_month": 31 if is_31 else 30,
+        "base_toman": base_toman,
+        "healthcare_people": people,
+        "per_person_health_toman": per_person_health,
+        "healthcare_total_toman": health_toman,
+        "total_toman": total_toman,
+        "computed_numbers": [str(base_toman), str(health_toman), str(total_toman), str(per_person_health)],
+        "summary_fa": (
+            f"در ماه {31 if is_31 else 30} روزه سال ۱۴۰۵ با نرخ {rate_pct}٪ مشاغل آزاد: "
+            f"حق بیمه پایه = {base_toman:,} تومان + سرانه درمان ({people} نفر × {per_person_health:,}) = {health_toman:,} تومان "
+            f"=> جمع دقیق واریزی = {total_toman:,} تومان."
+        ),
+    }
+
+
+def calc_thirdparty_surcharges_and_discount(query: str) -> dict[str, Any] | None:
+    """Computes 1405 third-party vehicle age + usage surcharges and tiered no-claim discount erosion."""
+    q = normalize_persian(normalize_digits(query))
+    if not any(w in q for w in ("تخفیف عدم خسارت", "از تخفیفم", "نرخ پایه", "کوتاه مدت")):
+        return None
+    if not any(w in q for w in ("تاکسی", "ساله", "خسارت مالی", "خسارت جانی")):
+        return None
+
+    m_age = re.search(r"(\d{1,2})\s*ساله", q)
+    m_disc_yrs = re.search(r"(\d{1,2})\s*سال\s*تخفیف", q)
+    m_fin = re.search(r"(\d+)\s*(?:بار|فقره)?\s*خسارت\s*مالی", q)
+    m_bod = re.search(r"(\d+)\s*(?:بار|فقره)?\s*خسارت\s*جانی", q)
+    is_taxi = "تاکسی" in q
+
+    if not any((m_age, m_disc_yrs, m_fin, m_bod)):
+        return None
+
+    out: dict[str, Any] = {"computed_numbers": []}
+    lines: list[str] = []
+
+    if "سمند" in q or "پژو" in q or "تیبا" in q or "دنا" in q:
+        base = 10_513_200
+        out["base_rate_1405_toman"] = base
+        out["computed_numbers"].append(str(base))
+        lines.append(f"نرخ پایه ۱۴۰۵ (سایر ۴ سیلندر): {base:,} تومان")
+    elif "پراید" in q or "پیکان" in q:
+        base = 8_977_175
+        out["base_rate_1405_toman"] = base
+        out["computed_numbers"].append(str(base))
+        lines.append(f"نرخ پایه ۱۴۰۵ (پراید/پیکان): {base:,} تومان")
+    else:
+        base = 0
+
+    taxi_pct = 10 if is_taxi else 0
+    age = int(m_age.group(1)) if m_age else 0
+    age_pct = min(max(0, age - 15) * 2, 20) if age > 15 else 0
+    if base and (taxi_pct or age_pct):
+        add_total = int(round(safe_eval_math(f"{base} * (1 + ({taxi_pct} + {age_pct}) / 100)")))
+        mul_total = int(round(safe_eval_math(f"{base} * (1 + {taxi_pct} / 100) * (1 + {age_pct} / 100)")))
+        out.update(
+            {
+                "taxi_surcharge_pct": taxi_pct,
+                "age_years": age,
+                "age_surcharge_pct": age_pct,
+                "additive_estimate_toman": add_total,
+                "multiplicative_estimate_toman": mul_total,
+            }
+        )
+        out["computed_numbers"].extend([str(add_total), str(mul_total), str(age_pct), str(taxi_pct)])
+        lines.append(
+            f"اضافه‌نرخ‌ها: تاکسی درون‌شهری +{taxi_pct}٪، سن بالای ۱۵ سال ({age} - 15 = {age - 15} سال × ۲٪) = +{age_pct}٪ "
+            f"(جمعی: {add_total:,} تومان | ضربی: {mul_total:,} تومان)"
+        )
+
+    if m_disc_yrs or m_fin or m_bod:
+        yrs = int(m_disc_yrs.group(1)) if m_disc_yrs else 0
+        start_pct = min(yrs * 5, 70)
+        fin_n = int(m_fin.group(1)) if m_fin else 0
+        bod_n = int(m_bod.group(1)) if m_bod else 0
+        # Standard Iranian tiered deduction: financial 20%/30%/40%, bodily 30%/70%/100%
+        fin_ded = 0 if fin_n == 0 else (20 if fin_n == 1 else (30 if fin_n == 2 else 40))
+        bod_ded = 0 if bod_n == 0 else (30 if bod_n == 1 else (70 if bod_n == 2 else 100))
+        total_ded = fin_ded + bod_ded
+        remaining = max(0, start_pct - total_ded)
+        out["discount_erosion"] = {
+            "discount_years": yrs,
+            "starting_discount_pct": start_pct,
+            "financial_claims": fin_n,
+            "financial_deduction_pct": fin_ded,
+            "bodily_claims": bod_n,
+            "bodily_deduction_pct": bod_ded,
+            "total_deduction_pct": total_ded,
+            "remaining_discount_pct": remaining,
+        }
+        out["computed_numbers"].extend([str(start_pct), str(fin_ded), str(bod_ded), str(total_ded), str(remaining)])
+        lines.append(
+            f"تخفیف عدم خسارت: {yrs} سال = {start_pct}٪ | کسر {fin_n} خسارت مالی: -{fin_ded}٪ + {bod_n} خسارت جانی: -{bod_ded}٪ = -{total_ded}٪ => مانده: {remaining}٪"
+        )
+
+    # Check short-term accumulation (< 12 months)
+    mo_matches = [int(x) for x in re.findall(r"(\d{1,2})\s*ماهه", q)]
+    if "کوتاه مدت" in q and len(mo_matches) >= 2:
+        total_mo = sum(mo_matches)
+        out["short_term_months_sum"] = total_mo
+        out["earns_new_discount_year"] = total_mo >= 12
+        out["computed_numbers"].append(str(total_mo))
+        lines.append(
+            f"تجمیع کوتاه‌مدت: {' + '.join(map(str, mo_matches))} = {total_mo} ماه "
+            f"({'≥ ۱۲ ماه => واجد یک سال تخفیف جدید' if total_mo >= 12 else '< ۱۲ ماه => فاقد یک سال تخفیف جدید'})"
+        )
+
+    out["summary_fa"] = " | ".join(lines)
+    return out
+
+
+def check_case_thresholds(query: str) -> dict[str, Any] | None:
+    """Deterministic user-fact vs. statutory-threshold comparator (zero LLM mental math)."""
+    q = normalize_persian(normalize_digits(query)).replace("٫", ".").replace("٬", "").replace(",", "")
+    checks: list[dict[str, Any]] = []
+    computed: list[str] = []
+
+    # 1. Power-surge / Tavanir 15-day filing deadline & 5-year appliance cap
+    if any(w in q for w in ("توانیر", "نوسان برق", "اداره برق", "سوخت")):
+        m_days = re.search(r"(\d{1,3})\s*روز\s*پیش", q)
+        if m_days:
+            elapsed = int(m_days.group(1))
+            eligible = elapsed <= 15
+            checks.append(
+                {
+                    "rule": "tavanir_15_day_deadline",
+                    "user_value": elapsed,
+                    "threshold": 15,
+                    "eligible": eligible,
+                    "verdict_fa": (
+                        f"مهلت ۱۵ روزه توانیر: {elapsed} روز گذشته ≤ ۱۵ روز => در مهلت مجاز."
+                        if eligible
+                        else f"مهلت ۱۵ روزه توانیر: {elapsed} روز گذشته > ۱۵ روز => خارج از مهلت قانونی (پاسخ: خیر)."
+                    ),
+                }
+            )
+            computed.extend([str(elapsed), "15"])
+        if any(w in q for w in ("سیم کشی داخلی", "سیم‌کشی داخلی")):
+            checks.append(
+                {
+                    "rule": "tavanir_internal_wiring_exclusion",
+                    "eligible": False,
+                    "verdict_fa": "استثنای توانیر: خسارت ناشی از سیم‌کشی داخلی ساختمان تحت پوشش سامانه توانیر نیست.",
+                }
+            )
+        m_app = re.search(r"(?:یخچال|تلویزیون|لباسشویی|لوازم خانگی)[^؛.؟\n]{0,18}?(\d{1,2})\s*ساله", q)
+        if m_app:
+            age = int(m_app.group(1))
+            checks.append(
+                {
+                    "rule": "home_appliance_5yr_cap",
+                    "user_value": age,
+                    "threshold": 5,
+                    "eligible": age < 5,
+                    "verdict_fa": (
+                        f"سقف سنی بیمه لوازم خانگی: {age} سال < ۵ سال => تحت پوشش."
+                        if age < 5
+                        else f"سقف سنی بیمه لوازم خانگی: {age} سال ≥ ۵ سال => فاقد پوشش (پاسخ: خیر)."
+                    ),
+                }
+            )
+            computed.extend([str(age), "5"])
+
+    # 2. Third-party claim vs. purchased policy limit & 1.4B Toman conventional-car threshold (1405)
+    if any(w in q for w in ("تعهد مالی", "خسارت مالی", "لوکس", "غیرمتعارف", "افت قیمت")):
+        m_val = re.search(r"ارزش\s*(\d+(?:\.\d+)?)\s*میلیارد(?:\s*و\s*(\d+)\s*میلیون)?", q)
+        if m_val:
+            val_m = int(round(float(m_val.group(1)) * 1000)) + (int(m_val.group(2)) if m_val.group(2) else 0)
+            is_lux = val_m > 1400
+            checks.append(
+                {
+                    "rule": "conventional_car_cap_1405",
+                    "user_value_million": val_m,
+                    "threshold_million": 1400,
+                    "is_non_conventional_luxury": is_lux,
+                    "verdict_fa": (
+                        f"آستانه خودروی متعارف ۱۴۰۵ (۱.۴ میلیارد تومان): ارزش {val_m:,} میلیون > ۱٬۴۰۰ میلیون => خودروی غیرمتعارف/لوکس است؛ "
+                        "بیمه شخص ثالث صرفاً تا سقف متعارف/تعهد خریداری‌شده می‌پردازد و مازاد تعمیر بر عهده بیمه بدنه زیان‌دیده است."
+                        if is_lux
+                        else f"آستانه خودروی متعارف ۱۴۰۵: ارزش {val_m:,} میلیون ≤ ۱٬۴۰۰ میلیون => خودروی متعارف است."
+                    ),
+                }
+            )
+            computed.extend([str(val_m), "1400"])
+        m_pol = re.search(r"سقف\s*تعهد\s*مالی[^0-9]{0,20}(\d+(?:\.\d+)?)\s*میلیون", q)
+        m_dmg = re.search(r"(\d+(?:\.\d+)?)\s*میلیون(?:\s*تومان)?\s*خسارت\s*مالی", q)
+        if m_pol and m_dmg:
+            pol_m = int(round(float(m_pol.group(1))))
+            dmg_m = int(round(float(m_dmg.group(1))))
+            if dmg_m > pol_m:
+                excess = dmg_m - pol_m
+                checks.append(
+                    {
+                        "rule": "policy_financial_limit_cap",
+                        "policy_limit_million": pol_m,
+                        "claim_million": dmg_m,
+                        "excess_million": excess,
+                        "verdict_fa": (
+                            f"مقایسه خسارت با سقف بیمه‌نامه: خسارت {dmg_m:,} میلیون > سقف تعهد خریداری‌شده {pol_m:,} میلیون => "
+                            f"شرکت بیمه حداکثر تا {pol_m:,} میلیون متعهد است و {excess:,} میلیون مازاد بر سقف بیمه‌نامه قرار می‌گیرد."
+                        ),
+                    }
+                )
+                computed.extend([str(pol_m), str(dmg_m), str(excess)])
+        m_car_age = re.search(r"(?:سواری|خودرو|ماشین)[^؛.؟\n]{0,18}?(\d{1,2})\s*ساله", q)
+        if m_car_age and "افت قیمت" in q:
+            c_age = int(m_car_age.group(1))
+            checks.append(
+                {
+                    "rule": "depreciation_10yr_limit",
+                    "user_value": c_age,
+                    "threshold": 10,
+                    "eligible": c_age < 10,
+                    "verdict_fa": (
+                        f"سن خودرو برای افت قیمت: {c_age} سال < ۱۰ سال => مشمول خسارت افت قیمت (تا ۲۰٪ ارزش، سقف گران‌ترین خودروی متعارف)."
+                        if c_age < 10
+                        else f"سن خودرو برای افت قیمت: {c_age} سال ≥ ۱۰ سال => فاقد پوشش افت قیمت."
+                    ),
+                }
+            )
+            computed.extend([str(c_age), "10", "20"])
+
+    # 3. Vehicle & motorcycle technical inspection + electric/regular scrappage caps
+    if any(w in q for w in ("تعویض پلاک", "معاینه فنی")):
+        m_c = re.search(r"(?:ماشین|خودرو|سواری)\s*(\d{1,2})\s*ساله", q)
+        if m_c:
+            age = int(m_c.group(1))
+            checks.append(
+                {
+                    "rule": "car_tech_inspection_4yr",
+                    "user_value": age,
+                    "threshold": 4,
+                    "needs_inspection": age > 4,
+                    "verdict_fa": (
+                        f"معاینه فنی خودرو: {age} سال > ۴ سال => نیازمند معاینه فنی معتبر."
+                        if age > 4
+                        else f"معاینه فنی خودرو: {age} سال ≤ ۴ سال => معاف از معاینه فنی."
+                    ),
+                }
+            )
+            computed.extend([str(age), "4"])
+        m_mo = re.search(r"موتور(?:\s*برقی)?\s*(\d{1,2})\s*ساله", q)
+        if m_mo:
+            age = int(m_mo.group(1))
+            is_ev = "برقی" in q
+            checks.append(
+                {
+                    "rule": "moto_tech_inspection_5yr",
+                    "user_value": age,
+                    "threshold": 5,
+                    "needs_inspection": age > 5,
+                    "verdict_fa": (
+                        f"معاینه فنی موتورسیکلت: {age} سال > ۵ سال => نیازمند معاینه فنی معتبر."
+                        if age > 5
+                        else f"معاینه فنی موتورسیکلت: {age} سال ≤ ۵ سال => معاف از معاینه فنی."
+                    ),
+                }
+            )
+            if is_ev:
+                checks.append(
+                    {
+                        "rule": "electric_moto_transfer_15yr",
+                        "user_value": age,
+                        "threshold": 15,
+                        "eligible": age <= 15,
+                        "verdict_fa": (
+                            f"تعویض پلاک موتورسیکلت برقی: {age} سال ≤ ۱۵ سال => مجاز به تعویض پلاک است (برخلاف موتور بنزینی با سقف ۱۰ سال)."
+                            if age <= 15
+                            else f"تعویض پلاک موتورسیکلت برقی: {age} سال > ۱۵ سال => غیرمجاز (فرسوده)."
+                        ),
+                    }
+                )
+            computed.extend([str(age), "5", "10", "15"])
+
+    # 4. Group health headcount boundary check (250 vs 260 undocumented gap!)
+    if any(w in q for w in ("زایمان", "دوره انتظار", "تکمیلی")) and any(w in q for w in ("نفر", "پرسنل")):
+        m_sz = re.search(r"(\d{2,4})\s*نفر", q)
+        if m_sz:
+            sz = int(m_sz.group(1))
+            if 250 < sz < 260:
+                checks.append(
+                    {
+                        "rule": "dana_maternity_headcount_gap",
+                        "user_value": sz,
+                        "lower_band": "50-250 (9 months)",
+                        "upper_band": "260-1000 (6 months)",
+                        "in_undocumented_gap": True,
+                        "verdict_fa": (
+                            f"مقایسه تعداد پرسنل: {sz} نفر نه در بازه ۵۰ تا ۲۵۰ قرار دارد ({sz} > ۲۵۰) و نه در بازه ۲۶۰ تا ۱۰۰۰ ({sz} < ۲۶۰)؛ "
+                            "در بازه ۲۵۱ تا ۲۵۹ نفر در جدول فعلی خلاء مستندات وجود دارد و نباید بازه ۶ یا ۹ ماهه را قطعی فرض کرد."
+                        ),
+                    }
+                )
+                computed.extend([str(sz), "250", "260"])
+
+    # 5. SOS pre-issuance 0-diopter disqualifier check
+    if "sos" in q.lower() and any(w in q for w in ("لیزیک", "لازک", "شماره چشم")):
+        m_eye = re.search(r"شماره\s*چشم\s*(?:فعلی\s*)?(\d+(?:\.\d+)?)", q)
+        if m_eye:
+            eye_num = float(m_eye.group(1))
+            if eye_num > 0:
+                checks.append(
+                    {
+                        "rule": "sos_pre_issuance_zero_diopter",
+                        "user_value": eye_num,
+                        "threshold": 0,
+                        "eligible": False,
+                        "verdict_fa": (
+                            f"شرط معاینه پیش از صدور SOS: شماره چشم فعلی {eye_num:g} > ۰ است؛ در حالی که برای استفاده از پوشش رفع عیوب انکساری SOS "
+                            "شماره چشم در معاینه پیش از صدور باید صفر باشد => این متقاضی واجد پوشش لیزیک در SOS نیست."
+                        ),
+                    }
+                )
+                computed.append(f"{eye_num:g}")
+
+    # 6. Branch-lookup Thursday hour check (e.g. "پنج‌شنبه ساعت ۱۳:۰۰")
+    m_hr = re.search(r"پنج\s*شنبه[^0-9]{0,12}(\d{1,2})(?::(\d{2}))?", q)
+    if m_hr:
+        hh = int(m_hr.group(1))
+        checks.append(
+            {
+                "rule": "thursday_hour_filter",
+                "user_hour": hh,
+                "verdict_fa": (
+                    f"فیلتر ساعت مراجعه: پنج‌شنبه ساعت {hh:02d}:00 — صرفاً مراکزی باز هستند که بازه پنج‌شنبه آن‌ها پس از {hh:02d}:00 ادامه داشته باشد "
+                    "(مثلاً ۸ تا ۱۴ باز است؛ ۸ تا ۱۲ یا صرفاً شنبه تا چهارشنبه بسته است)."
+                ),
+            }
+        )
+        computed.append(str(hh))
+
+    if not checks:
+        return None
+    return {
+        "checks": checks,
+        "computed_numbers": computed,
+        "summary_fa": " | ".join(c["verdict_fa"] for c in checks),
+    }
+
+
+def run_formula_calculators(query: str) -> dict[str, Any]:
+    """Runs all applicable deterministic domain math & threshold calculators on a query."""
+    found: dict[str, Any] = {}
+    for key, fn in (
+        ("calc_lasik_diopters", calc_lasik_diopters),
+        ("calc_samas_fuel_quota", calc_samas_fuel_quota),
+        ("calc_social_security_1405", calc_social_security_monthly_1405),
+        ("calc_thirdparty_discount_surcharge", calc_thirdparty_surcharges_and_discount),
+        ("check_case_thresholds", check_case_thresholds),
+    ):
+        res = fn(query)
+        if res is not None:
+            found[key] = res
+    return found

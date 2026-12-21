@@ -17,6 +17,9 @@ allowed_ctas:
   installment_thirdparty:
     url: "https://bimeh.com/installment/thirdparty"
     label_fa: "خرید اقساطی بیمه شخص ثالث"
+  installment_body:
+    url: "https://bimeh.com/installment/carbody"
+    label_fa: "خرید اقساطی بیمه بدنه"
   fire:
     url: "https://bimeh.com/fire"
     label_fa: "استعلام و خرید بیمه آتش‌سوزی"
@@ -60,6 +63,13 @@ domains:
       - "متور"
       - "موتورسیکلت"
       - "موتور سیکلت"
+      - "موتور برقی"
+      - "هوندا کلیک"
+      - "هوندا"
+      - "کلیک"
+      - "سی سی"
+      - "سی‌سی"
+      - "گواهینامه موتور"
       - "راکب"
       - "سایدکار"
       - "گازی"
@@ -68,7 +78,7 @@ domains:
   health:
     label_fa: "درمان تکمیلی"
     default_cta_key: "health"
-    excludes: ["motorcycle", "car_body", "fire", "travel"]
+    excludes: ["motorcycle", "car_body", "fire", "travel", "car_thirdparty", "social_security"]
     keywords:
       - "درمان تکمیلی"
       - "بیمه تکمیلی"
@@ -115,7 +125,7 @@ domains:
   fire:
     label_fa: "آتش‌سوزی و حوادث"
     default_cta_key: "fire"
-    excludes: ["motorcycle", "health", "travel"]
+    excludes: ["motorcycle", "health", "travel", "car_thirdparty", "social_security"]
     keywords:
       - "آتش سوزی"
       - "آتش‌سوزی"
@@ -126,7 +136,7 @@ domains:
   travel:
     label_fa: "بیمه مسافرتی"
     default_cta_key: "travel"
-    excludes: ["motorcycle", "car_body", "fire"]
+    excludes: ["motorcycle", "car_body", "fire", "car_thirdparty", "social_security"]
     keywords:
       - "بیمه مسافرتی"
       - "مسافرتی"
@@ -243,3 +253,11 @@ intent_keywords:
     - "اشتباه نوشتید"
     - "مطعق"
     - "غلط املایی"
+  licensing_and_eligibility:
+    - "گواهینامه"
+    - "تعویض پلاک"
+    - "فک پلاک"
+    - "معاینه فنی"
+    - "تاریخچه پلاک"
+    - "ثبت نام"
+    - "آموزشگاه"

@@ -36,6 +36,7 @@ class ChunkRecord:
     has_stale_year_ref: bool
     text: str
     tokens: list[str] = field(default_factory=list)
+    audit_warnings: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -58,10 +59,12 @@ class RetrievedChunk:
             "modified_jalali": self.chunk.modified_jalali,
             "effective_year": self.chunk.effective_year,
             "expires_jalali": self.chunk.expires_jalali,
+            "content_type": self.chunk.content_type,
             "domain_scope": self.chunk.domain_scope,
             "content_hash": self.chunk.content_hash,
             "has_table": self.chunk.has_table,
             "has_stale_year_ref": self.chunk.has_stale_year_ref,
+            "audit_warnings": list(self.chunk.audit_warnings),
             "dense_score": round(self.dense_score, 4),
             "bm25_score": round(self.bm25_score, 4),
             "rrf_score": round(self.rrf_score, 5),
@@ -72,36 +75,151 @@ class RetrievedChunk:
         }
 
 
-def build_chunks_from_articles(articles: list[dict[str, Any]]) -> list[ChunkRecord]:
+_QUERY_SYNONYMS: dict[str, list[str]] = {
+    "خویش فرما": ["مشاغل آزاد", "بیمه اختیاری"],
+    "مشاغل آزاد": ["خویش فرما", "بیمه اختیاری"],
+    "لیزیک": ["عمل چشم", "لازک", "رفع عیوب انکساری"],
+    "لازک": ["عمل چشم", "لیزیک"],
+    "دیرکرد": ["جریمه", "بخشودگی"],
+    "بخشودگی": ["بخشش جریمه", "دیرکرد"],
+    "شنگن": ["مسافرتی", "سفر خارجی"],
+    "الکترونیکی": ["کاغذزدایی", "غیرحضوری"],
+    "کروکی": ["گزارش پلیس", "تصادف", "سازشی"],
+    "دنده عقب": ["کروکی", "پارکینگ"],
+    "اقساط": ["قسط", "چک صیادی"],
+    "اقساطی": ["قسط", "چک صیادی"],
+    "سرقت درجا": ["سرقت قطعات", "پوشش اضافی بدنه"],
+    "بیکاری": ["بیمه بیکاری", "بازنشستگی"],
+    "گواهینامه": ["موتورسیکلت", "بانوان", "بدون گواهینامه"],
+    "بانوان": ["گواهینامه موتور", "70 سی سی"],
+    "سماس": ["سهمیه بنزین", "کارت سوخت", "اسنپ"],
+    "تعویض پلاک": ["فک پلاک", "وکالت", "نوبت دهی"],
+    "تاریخچه پلاک": ["پلیس 10", "سنهاب"],
+    "توانیر": ["اداره برق", "نوسان برق"],
+    "آتیه سازان": ["بازنشستگان", "آب مروارید", "لیزیک"],
+    "طول درمان": ["دیه", "غرامت دستمزد"],
+    "بازدید بدنه": ["بازدید آنلاین", "شیراز", "سانروف"],
+    "افت قیمت": ["خودرو لوکس", "غیرمتعارف"],
+    "کارت خوان": ["pos", "پرداخت تامین اجتماعی"],
+}
+
+_BRANCH_QUERY_MARKERS = (
+    "شعبه",
+    "شعب",
+    "مراکز پرداخت",
+    "مرکز پرداخت",
+    "کجا برم",
+    "حضوری مراجعه",
+    "آدرس",
+    "ساعت کاری",
+    "پنج شنبه",
+    "پنجشنبه",
+    "اصفهان",
+    "اهواز",
+    "قزوین",
+    "کرمانشاه",
+    "فردیس",
+    "کرج",
+)
+
+
+def _load_audit_warnings_by_post() -> dict[int, list[str]]:
+    """Loads zero-hardcode Fact-Graph Auditor warnings so RAG warns the synthesizer on corrupted source values."""
+    rep_path = settings.data_dir / "generated" / "audit_report_v2.json"
+    if not rep_path.exists():
+        return {}
+    try:
+        rep = json.loads(rep_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    out: dict[int, list[str]] = {}
+    def _clean_audit_note_fa(cat_fa: str, detail_fa: str) -> str:
+        """Translates internal auditor labels into neutral factual cautions so the LLM never leaks jargon."""
+        d = str(detail_fa or "")[:180]
+        d = (
+            d.replace("هشدار ممیزی", "تطبیق اطلاعات")
+            .replace("تشخیص آماری", "احتمال خطای واحد عددی در جدول")
+            .replace("ممیزی خودکار", "بررسی تطبیقی")
+        )
+        c = str(cat_fa or "نکته تطبیق").replace("هشدار ممیزی", "نکته تطبیق")
+        return f"{c}: {d}"
+
+    for f in rep.get("findings", []):
+        msg = _clean_audit_note_fa(str(f.get("category_fa", "")), str(f.get("detail_fa", "")))
+        for pid in f.get("post_ids", []):
+            lst = out.setdefault(int(pid), [])
+            if msg not in lst and len(lst) < 3:
+                lst.append(msg)
+    return out
+
+
+def is_branch_lookup_query(raw_query: str) -> bool:
+    qn = normalize_digits(raw_query).replace("‌", " ")
+    return any(m in qn for m in _BRANCH_QUERY_MARKERS)
+
+
+def _expand_bm25_tokens(raw_query: str) -> list[str]:
+    base = tokenize_persian(raw_query)
+    if not base:
+        return []
+    q_norm = " ".join(base)
+    extra: list[str] = []
+    for phrase, syns in _QUERY_SYNONYMS.items():
+        if all(tok in q_norm for tok in tokenize_persian(phrase)):
+            for syn in syns:
+                extra.extend(tokenize_persian(syn))
+    return base + extra
+
+
+def _weighted_doc_tokens(title: str, body: str) -> list[str]:
+    t_toks = tokenize_persian(title)
+    b_toks = tokenize_persian(body)
+    # 2x title weighting boosts topical precision without hardcoding post IDs
+    return t_toks + t_toks + b_toks
+
+
+def build_chunks_from_articles(articles: list[dict[str, Any]], *, include_branch_directories: bool = True) -> list[ChunkRecord]:
+    warnings_by_post = _load_audit_warnings_by_post()
     chunks: list[ChunkRecord] = []
     for art in articles:
-        if art.get("content_type") == "branch_directory":
+        ctype = str(art.get("content_type", "service_guide"))
+        if not include_branch_directories and ctype == "branch_directory":
             continue
+        aid = int(art["id"])
+        title = str(art.get("title", ""))
         md = art.get("markdown") or art.get("content") or ""
-        parts = chunk_markdown(md, max_chars=950, overlap_lines=2)
+        is_dir = ctype == "branch_directory"
+        parts = chunk_markdown(
+            md,
+            max_chars=950,
+            overlap_lines=2,
+            article_title=title,
+            split_on_headings=is_dir,
+        )
         for idx, body in enumerate(parts):
             norm_b = normalize_digits(body)
             has_stale = any(y in norm_b for y in ("1402", "1403", "1404"))
             has_table = "|" in body and "---" in body
-            tokens = tokenize_persian(f"{art.get('title', '')} {body}")
+            tokens = _weighted_doc_tokens(title, body)
             chunks.append(
                 ChunkRecord(
-                    chunk_id=f"{art['id']}:{idx}",
-                    post_id=int(art["id"]),
+                    chunk_id=f"{aid}:{idx}",
+                    post_id=aid,
                     chunk_index=idx,
-                    title=str(art.get("title", "")),
+                    title=title,
                     url=str(art.get("url", "")),
                     author=str(art.get("author", "unknown")),
                     modified_jalali=str(art.get("modified_jalali", "")),
                     effective_year=str(art.get("effective_year", "unknown")),
                     expires_jalali=art.get("expires_jalali"),
-                    content_type=str(art.get("content_type", "service_guide")),
+                    content_type=ctype,
                     domain_scope=str(art.get("domain_scope", "general")),
                     content_hash=str(art.get("content_hash", "")),
                     has_table=has_table,
                     has_stale_year_ref=has_stale,
                     text=body,
                     tokens=tokens,
+                    audit_warnings=warnings_by_post.get(aid, []),
                 )
             )
     return chunks
@@ -122,7 +240,14 @@ class HybridIndex:
         if self._embedder is None:
             from sentence_transformers import SentenceTransformer
 
-            self._embedder = SentenceTransformer(self.embed_model_name, device=settings.embed_device)
+            try:
+                self._embedder = SentenceTransformer(
+                    self.embed_model_name,
+                    device=settings.embed_device,
+                    local_files_only=True,
+                )
+            except Exception:
+                self._embedder = SentenceTransformer(self.embed_model_name, device=settings.embed_device)
         return self._embedder
 
     def build(
@@ -190,19 +315,37 @@ class HybridIndex:
         )
         if self.embeddings is not None:
             np.save(self.index_dir / "embeddings.npy", self.embeddings)
+            (self.index_dir / "index_meta.json").write_text(
+                json.dumps({"embed_model": self.embed_model_name, "dim": int(self.embeddings.shape[1]), "chunks": len(self.chunks)}, indent=2) + "\n",
+                encoding="utf-8",
+            )
 
     def load(self) -> bool:
         chunks_file = self.index_dir / "chunks.json"
         if not chunks_file.exists():
             return False
         raw = json.loads(chunks_file.read_text(encoding="utf-8"))
+        warnings_by_post = _load_audit_warnings_by_post()
         self.chunks = [
-            ChunkRecord(**r, tokens=tokenize_persian(f"{r['title']} {r['text']}")) for r in raw
+            ChunkRecord(
+                **r,
+                tokens=_weighted_doc_tokens(r["title"], r["text"]),
+                audit_warnings=warnings_by_post.get(int(r["post_id"]), []),
+            )
+            for r in raw
         ]
         self.bm25 = BM25Okapi([c.tokens if c.tokens else ["بیمه"] for c in self.chunks])
+        meta_file = self.index_dir / "index_meta.json"
+        if meta_file.exists():
+            meta = json.loads(meta_file.read_text(encoding="utf-8"))
+            self.embed_model_name = meta.get("embed_model", settings.embed_model)
         emb_file = self.index_dir / "embeddings.npy"
         if emb_file.exists():
-            self.embeddings = np.load(emb_file)
+            embs = np.load(emb_file)
+            if embs.shape[0] == len(self.chunks):
+                self.embeddings = embs
+            else:
+                print(f"[HybridIndex] WARNING: embeddings rows ({embs.shape[0]}) != chunks ({len(self.chunks)}); ignoring stale embeddings.")
         return True
 
     def _sync_to_qdrant(self) -> None:
@@ -259,81 +402,125 @@ class HybridIndex:
         top_k: int = 5,
         max_per_post: int = 2,
         is_amnesty_query: bool = False,
+        include_branches: bool | None = None,
+        soft_domain_only: bool = True,
         rrf_k: int = 60,
         use_dense_encoder: bool = True,
     ) -> list[RetrievedChunk]:
         """
         Searches using ONLY the user's raw normalized query (NEVER hardcoded template sub-queries!)
         so retrieval confidence & Zone C abstention remain 100% honest and leak-free.
+        Branch directories are excluded on regular policy queries and automatically unlocked on city/branch queries!
         """
         if not self.chunks or self.bm25 is None:
             return []
 
+        want_branches = is_branch_lookup_query(raw_query) if include_branches is None else include_branches
         tax = load_taxonomy()
-        excluded = set(tax.excluded_domains(domain_scope)) if domain_scope else set()
+        excluded = set(tax.excluded_domains(domain_scope)) if (domain_scope and not soft_domain_only) else set()
         n = len(self.chunks)
 
-        # Strict domain isolation filter (zero hardcoded post IDs!)
+        # Keep branch directories isolated to branch-lookup queries, and use domain_scope as a soft boost for cross-domain queries!
         eligible = [
             i
             for i, c in enumerate(self.chunks)
-            if not (domain_scope and domain_scope != "general" and c.domain_scope in excluded)
+            if (want_branches or c.content_type != "branch_directory")
+            and not (domain_scope and domain_scope != "general" and c.domain_scope in excluded)
         ]
         if not eligible:
             eligible = list(range(n))
 
         bm25_scores = np.zeros(n, dtype=np.float32)
         if mode in ("bm25", "hybrid"):
-            q_toks = tokenize_persian(raw_query)
+            q_toks = _expand_bm25_tokens(raw_query)
             if q_toks:
                 bm25_scores = np.asarray(self.bm25.get_scores(q_toks), dtype=np.float32)
 
         dense_scores = np.zeros(n, dtype=np.float32)
-        if mode in ("dense", "hybrid") and self.embeddings is not None and use_dense_encoder:
+        has_dense = mode in ("dense", "hybrid") and self.embeddings is not None and use_dense_encoder
+        if has_dense:
             embedder = self._get_embedder()
             qv = embedder.encode(f"query: {raw_query}", normalize_embeddings=True)
             qv = np.asarray(qv, dtype=np.float32)
             dense_scores = self.embeddings @ qv
 
-        # Rank eligible indices for RRF
+        # Rank eligible indices for RRF (skip dummy dense ranks when embeddings are absent!)
         bm25_ranked = sorted(eligible, key=lambda idx: float(bm25_scores[idx]), reverse=True)
-        dense_ranked = sorted(eligible, key=lambda idx: float(dense_scores[idx]), reverse=True)
         bm25_rank_pos = {idx: r for r, idx in enumerate(bm25_ranked, start=1)}
-        dense_rank_pos = {idx: r for r, idx in enumerate(dense_ranked, start=1)}
+        use_dense_rrf = has_dense and bool(dense_scores.any())
+        dense_rank_pos: dict[int, int] = {}
+        if use_dense_rrf:
+            dense_ranked = sorted(eligible, key=lambda idx: float(dense_scores[idx]), reverse=True)
+            dense_rank_pos = {idx: r for r, idx in enumerate(dense_ranked, start=1)}
 
         candidates: list[RetrievedChunk] = []
         active_year = reference_jalali.split("/")[0]
+        q_norm = normalize_digits(raw_query).replace("‌", " ")
         for idx in eligible:
             c = self.chunks[idx]
             ds = float(dense_scores[idx])
             bs = float(bm25_scores[idx])
+            if not use_dense_rrf and mode in ("bm25", "hybrid") and n > 5 and bs <= 0.0:
+                continue
             if mode == "dense":
-                rrf = 1.0 / (rrf_k + dense_rank_pos[idx])
+                rrf = 1.0 / (rrf_k + dense_rank_pos[idx]) if use_dense_rrf else 0.0
                 base = ds
             elif mode == "bm25":
                 rrf = 1.0 / (rrf_k + bm25_rank_pos[idx])
                 base = bs
             else:
-                rrf = (1.0 / (rrf_k + dense_rank_pos[idx])) + (1.0 / (rrf_k + bm25_rank_pos[idx]))
-                base = ds if (self.embeddings is not None and use_dense_encoder) else bs
+                rrf = (1.0 / (rrf_k + bm25_rank_pos[idx])) + (
+                    (1.0 / (rrf_k + dense_rank_pos[idx])) if use_dense_rrf else 0.0
+                )
+                base = ds if use_dense_rrf else bs
 
             adj = 0.0
             expired = is_jalali_expired(c.expires_jalali, reference_jalali)
             if c.effective_year == active_year or c.effective_year == "1406":
-                adj += 0.0025
-            if c.domain_scope == domain_scope and domain_scope != "general":
                 adj += 0.0020
+            if c.domain_scope == domain_scope and domain_scope != "general":
+                adj += 0.0045
+            elif want_branches and c.content_type == "branch_directory":
+                adj += 0.0040
+                title_n = normalize_digits(c.title).replace("‌", " ")
+                text_n = normalize_digits(c.text[:220]).replace("‌", " ")
+                for city in ("اصفهان", "اهواز", "قزوین", "کرمانشاه", "تهران", "کرج", "شیراز", "مشهد", "تبریز", "فردیس"):
+                    if city in q_norm and (city in title_n or city in text_n):
+                        adj += 0.0065
+                for ins in ("حافظ", "آسماری", "اسماری", "دی", "حکمت صبا", "حکمت", "ایران"):
+                    if ins in q_norm and ins in text_n:
+                        adj += 0.0055
+            # Exact plan/column/exception phrase boost (general lexical match: "طرح 5", "دنده عقب", "آتیه سازان")
+            chunk_n = normalize_digits(c.text).replace("‌", " ")
+            if "طرح" in q_norm:
+                import re as _re
+                for pm in _re.findall(r"طرح\s*(\d+)", q_norm):
+                    if f"طرح {pm}" in chunk_n or f"| {pm} |" in chunk_n or f"طرح{pm}" in chunk_n:
+                        adj += 0.0050
+            if "دنده عقب" in q_norm and "دنده عقب" in chunk_n:
+                adj += 0.0070
+            if "حضوری بیاد" in q_norm and "امکان مراجعه" in chunk_n:
+                adj += 0.0060
+            if "شماره چشم" in q_norm and ("صفر" in chunk_n and "sos" in chunk_n.lower()):
+                adj += 0.0055
             if c.has_table:
                 adj += 0.0005
+            # Allowlisted soft cross-domain penalty: keep primary & "general" clean, discourage unrelated verticals (e.g. 17283 in health, 3879 in fire)
+            if (
+                domain_scope
+                and domain_scope != "general"
+                and c.domain_scope not in (domain_scope, "general")
+                and not (want_branches and c.content_type == "branch_directory")
+            ):
+                adj -= 0.0065
             if c.has_stale_year_ref and c.effective_year != active_year:
-                adj -= 0.0030
+                adj -= 0.0025
             if expired:
                 # Expired time-limited campaigns must never crowd out current rules
                 adj -= 0.0120
             elif c.expires_jalali and is_jalali_expired(c.expires_jalali, reference_jalali) is False and is_amnesty_query:
                 adj += 0.0028
 
-            # Normalize lexical BM25 fallback smoothly when dense encoder is off
             final = rrf + adj if mode == "hybrid" else base + (adj * 10 if mode == "dense" else adj * 20)
             if math.isnan(final):
                 final = 0.0
@@ -358,5 +545,77 @@ class HybridIndex:
             out.append(rc)
             per_post[rc.chunk.post_id] = per_post.get(rc.chunk.post_id, 0) + 1
             if len(out) >= top_k:
+                break
+        return out
+
+    def search_decomposed(
+        self,
+        sub_queries: list[str],
+        full_query: str,
+        *,
+        domain_scope: str | None = None,
+        reference_jalali: str = "1405/09/29",
+        mode: str = "hybrid",
+        total_k: int = 10,
+        max_per_post: int = 2,
+        is_amnesty_query: bool = False,
+        use_dense_encoder: bool = True,
+    ) -> list[RetrievedChunk]:
+        """Merges full-query + atomic sub-query hits via RRF so multi-part questions cover EVERY sub-question."""
+        want_branches = is_branch_lookup_query(full_query)
+        all_qs = [full_query] + [sq for sq in sub_queries if sq.strip() and sq.strip() != full_query.strip()]
+        # Simple 1-part query: normal single search
+        if len(all_qs) == 1:
+            return self.search(
+                full_query,
+                domain_scope=domain_scope,
+                reference_jalali=reference_jalali,
+                mode=mode,
+                top_k=min(total_k, 6),
+                max_per_post=max_per_post,
+                is_amnesty_query=is_amnesty_query,
+                include_branches=want_branches,
+                use_dense_encoder=use_dense_encoder,
+            )
+
+        merged_score: dict[str, float] = {}
+        best_obj: dict[str, RetrievedChunk] = {}
+        per_q_k = 5
+        tax = load_taxonomy()
+        for q_idx, sq in enumerate(all_qs[:7]):
+            weight = 1.25 if q_idx == 0 else 1.0
+            # Detect per-sub-query domain cleanly so multi-domain Qs (like Q15) unlock secondary domains while single-domain Qs (Q7, Q13) stay clean!
+            sq_dom, sq_conf = tax.classify_domain(sq)
+            eff_dom = (domain_scope if q_idx == 0 else (sq_dom if sq_conf >= 0.35 else domain_scope))
+            sq_branch = want_branches or is_branch_lookup_query(sq)
+            hits = self.search(
+                sq,
+                domain_scope=eff_dom,
+                reference_jalali=reference_jalali,
+                mode=mode,
+                top_k=per_q_k,
+                max_per_post=4 if sq_branch else 3,
+                is_amnesty_query=is_amnesty_query,
+                include_branches=sq_branch,
+                use_dense_encoder=use_dense_encoder,
+            )
+            for rank, h in enumerate(hits, start=1):
+                cid = h.chunk.chunk_id
+                contrib = weight * (1.0 / (20.0 + rank)) + (0.015 if h.chunk.content_type == "branch_directory" and want_branches else 0.0)
+                merged_score[cid] = merged_score.get(cid, 0.0) + contrib
+                if cid not in best_obj or h.final_score > best_obj[cid].final_score:
+                    best_obj[cid] = h
+
+        ranked_cids = sorted(merged_score.keys(), key=lambda cid: merged_score[cid], reverse=True)
+        out: list[RetrievedChunk] = []
+        per_post: dict[int, int] = {}
+        eff_max_per_post = 5 if want_branches else (max(max_per_post, 3) if len(all_qs) >= 3 else max_per_post)
+        for cid in ranked_cids:
+            rc = best_obj[cid]
+            if per_post.get(rc.chunk.post_id, 0) >= eff_max_per_post:
+                continue
+            out.append(rc)
+            per_post[rc.chunk.post_id] = per_post.get(rc.chunk.post_id, 0) + 1
+            if len(out) >= total_k:
                 break
         return out

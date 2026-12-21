@@ -47,6 +47,46 @@ def main() -> None:
     corpus_stats = _load_json(corpus_dir / "corpus_stats.json", {})
     audit_report = _load_json(gen_dir / "audit_report_v2.json", None) or audit_corpus_zero_hardcode(articles, reference_jalali=ref_j)
     eval_report = _load_json(gen_dir / "eval_report_v1.json", {})
+    comp_final = _load_json(gen_dir / "comprehensive_bench_final.json", {})
+    comp_compact = {}
+    if comp_final.get("models"):
+        comp_compact = {
+            "total_cases": comp_final.get("total_cases", 28),
+            "models": {
+                mk: {sk: sv for sk, sv in mv.items() if sk != "runs"}
+                for mk, mv in comp_final["models"].items()
+            },
+        }
+    test_md_raw = _load_json(gen_dir / "test_md_results_final.json", {})
+    test_md_compact = {}
+    if test_md_raw.get("models"):
+        test_md_compact = {
+            "embed_model": test_md_raw.get("embed_model", ""),
+            "methodology_note": test_md_raw.get("methodology_note", ""),
+            "baseline_test_md": test_md_raw.get("baseline_test_md", {}),
+            "models": {
+                mk: {
+                    **{sk: sv for sk, sv in mv.items() if sk != "cases"},
+                    "cases": [
+                        {
+                            "id": c.get("id"),
+                            "title": c.get("title"),
+                            "score": c.get("score", 0),
+                            "passed": bool(c.get("passed")),
+                            "fact_hits": c.get("fact_hits", "-"),
+                            "target_recall": c.get("target_recall", 0),
+                            "top_dense": c.get("top_dense", 0),
+                            "latency_s": c.get("latency_s", 0),
+                            "action": c.get("action", ""),
+                            "critic_passed": bool(c.get("critic_passed")),
+                            "memory_proposed_id": c.get("memory_proposed_id"),
+                        }
+                        for c in mv.get("cases", [])
+                    ],
+                }
+                for mk, mv in test_md_raw["models"].items()
+            },
+        }
     llms_txt = (gen_dir / "llms.txt").read_text(encoding="utf-8") if (gen_dir / "llms.txt").exists() else generate_llms_txt(articles)
 
     # Historical baselines for honest v0.1 -> v0.2.1 -> v1.0 comparison
@@ -222,6 +262,8 @@ def main() -> None:
             k: ({mk: {sk: sv for sk, sv in mv.items() if sk != "runs"} for mk, mv in v.items()} if k == "llm_benchmarks" else v)
             for k, v in eval_report.items()
         },
+        "comprehensive_bench": comp_compact,
+        "test_md_stress": test_md_compact,
         "inbox_runs": showcase_runs + extra_runs,
         "time_machine": {"queries": tm_queries, "snapshots": time_machine_snapshots},
         "sodour_yar_cases": sodour_cases,

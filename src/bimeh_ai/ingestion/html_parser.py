@@ -160,51 +160,103 @@ def parse_article_html(html: str, *, base_domain: str = "bimeh.com") -> ParsedAr
     )
 
 
-def chunk_markdown(markdown: str, *, max_chars: int = 950, overlap_lines: int = 2) -> list[str]:
-    """Chunks Markdown while keeping tables intact inside single chunks whenever feasible."""
-    blocks: list[str] = []
+def chunk_markdown(
+    markdown: str,
+    *,
+    max_chars: int = 950,
+    overlap_lines: int = 2,
+    article_title: str = "",
+    split_on_headings: bool = False,
+) -> list[str]:
+    """Chunks Markdown with heading-path inheritance, atomic tables, and per-section splits for mega-directories."""
+    # Group blocks with their active (h2/h3) heading context so buried bullets & tables keep semantic identity
+    blocks: list[tuple[str, str, bool]] = []  # (heading_path, text, is_table)
+    h_stack: dict[int, str] = {}
     cur_table: list[str] = []
     in_table = False
+
+    def _current_heading_path() -> str:
+        parts = [article_title.strip()] if article_title.strip() else []
+        for lvl in sorted(h_stack.keys()):
+            val = h_stack[lvl].strip()
+            if val and val not in parts:
+                parts.append(val)
+        return " > ".join(parts)
+
+    def _flush_table() -> None:
+        nonlocal cur_table, in_table
+        if cur_table:
+            blocks.append((_current_heading_path(), "\n".join(cur_table), True))
+            cur_table = []
+        in_table = False
 
     for line in (markdown or "").splitlines():
         stripped = line.strip()
         if not stripped:
-            if in_table and cur_table:
-                blocks.append("\n".join(cur_table))
-                cur_table = []
-                in_table = False
+            if in_table:
+                _flush_table()
             continue
         is_table_line = stripped.startswith("|") and stripped.endswith("|")
         if is_table_line:
             in_table = True
             cur_table.append(stripped)
+            continue
+        if in_table:
+            _flush_table()
+
+        h_m = re.match(r"^(#{1,4})\s+(.+)$", stripped)
+        if h_m:
+            lvl = len(h_m.group(1))
+            h_txt = h_m.group(2).strip()
+            for deeper in [k for k in list(h_stack.keys()) if k >= lvl]:
+                del h_stack[deeper]
+            h_stack[lvl] = h_txt
+            blocks.append((_current_heading_path(), f"__HEADING_SPLIT__|{stripped}" if (split_on_headings and lvl in (2, 3)) else stripped, False))
         else:
-            if in_table and cur_table:
-                blocks.append("\n".join(cur_table))
-                cur_table = []
-                in_table = False
-            blocks.append(stripped)
+            blocks.append((_current_heading_path(), stripped, False))
     if cur_table:
-        blocks.append("\n".join(cur_table))
+        _flush_table()
 
     chunks: list[str] = []
     buf: list[str] = []
+    buf_heading = ""
     buf_len = 0
-    for blk in blocks:
-        is_atomic_table = blk.startswith("|")
-        if is_atomic_table and len(blk) <= 1800:
+
+    def _emit_chunk(lines_in: list[str], h_path: str) -> None:
+        body = "\n".join(lines_in).strip()
+        if len(body) < 40:
+            return
+        prefix = f"[{h_path}]\n" if h_path and not body.startswith(f"[{h_path}]") else ""
+        chunks.append(prefix + body)
+
+    for h_path, blk, is_atomic_table in blocks:
+        if blk.startswith("__HEADING_SPLIT__|"):
             if buf:
-                chunks.append("\n".join(buf))
+                _emit_chunk(buf, buf_heading)
                 buf, buf_len = [], 0
-            chunks.append(blk)
+            real_h = blk.split("|", 1)[1]
+            buf_heading = h_path
+            buf = [real_h]
+            buf_len = len(real_h)
+            continue
+        if is_atomic_table and len(blk) <= 3200:
+            if buf:
+                _emit_chunk(buf, buf_heading)
+                buf, buf_len = [], 0
+            _emit_chunk([blk], h_path)
+            buf_heading = h_path
             continue
         if buf_len + len(blk) > max_chars and buf:
-            chunks.append("\n".join(buf))
+            _emit_chunk(buf, buf_heading)
             tail = [ln for ln in buf[-overlap_lines:] if not ln.startswith("|")] if overlap_lines > 0 else []
             buf = list(tail)
             buf_len = sum(len(x) for x in buf)
+        if not buf:
+            buf_heading = h_path
+        elif h_path and not buf_heading:
+            buf_heading = h_path
         buf.append(blk)
         buf_len += len(blk)
     if buf:
-        chunks.append("\n".join(buf))
-    return [c for c in chunks if len(c.strip()) >= 40]
+        _emit_chunk(buf, buf_heading)
+    return chunks

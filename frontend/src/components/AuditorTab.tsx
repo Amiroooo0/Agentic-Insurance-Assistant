@@ -300,7 +300,7 @@ export function AuditorTab({
             </div>
             <div className="space-y-2.5">
               {draftResult.findings.length === 0 ? (
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-800">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
                   هیچ تناقض یا خطای نگارشی/آماری در پیش‌نویس دیده نشد.
                 </div>
               ) : (

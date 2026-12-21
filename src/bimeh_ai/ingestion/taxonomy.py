@@ -57,7 +57,7 @@ class TaxonomyConfig:
         )
         scores: dict[str, float] = {}
         explicit_product_bonus: dict[str, tuple[str, ...]] = {
-            "motorcycle": ("موتور", "متور", "موتورسیکلت", "موتور سیکلت"),
+            "motorcycle": ("موتور", "متور", "موتورسیکلت", "موتور سیکلت", "موتور برقی", "هوندا کلیک", "هوندا", "گواهینامه موتور"),
             "car_body": ("بیمه بدنه", "بازدید بدنه", "بازدید آنلاین"),
             "health": ("بیمه تکمیلی", "درمان تکمیلی"),
             "travel": ("بیمه مسافرتی",),
@@ -69,7 +69,9 @@ class TaxonomyConfig:
             kws = [normalize_persian(k, expand_colloquial=True).lower() for k in self.domains.get(dom, {}).get("keywords", [])]
             q_hits = sum(1.5 if len(k.split()) >= 2 else 1.0 for k in kws if k and k in text_n)
             t_hits = sum(0.8 if len(k.split()) >= 2 else 0.5 for k in kws if k and k in title_n)
-            bonus = 6.0 if any(normalize_persian(p, expand_colloquial=True).lower() in text_n for p in explicit_product_bonus.get(dom, ())) else 0.0
+            # Motorcycle-specific entities outrank generic third-party terms (motorcycles also use third-party!)
+            bonus_val = 9.0 if dom == "motorcycle" else 6.0
+            bonus = bonus_val if any(normalize_persian(p, expand_colloquial=True).lower() in text_n for p in explicit_product_bonus.get(dom, ())) else 0.0
             if q_hits > 0 or bonus > 0:
                 scores[dom] = q_hits * 2.0 + t_hits + bonus
             elif t_hits > 0:
@@ -118,6 +120,9 @@ class TaxonomyConfig:
     ) -> tuple[str, str]:
         if force_escalate:
             c = self.allowed_ctas["contact"]
+            return c["url"], c["label_fa"]
+        if is_installment and domain == "car_body" and "installment_body" in self.allowed_ctas:
+            c = self.allowed_ctas["installment_body"]
             return c["url"], c["label_fa"]
         if is_installment and domain in ("car_thirdparty", "general"):
             c = self.allowed_ctas["installment_thirdparty"]

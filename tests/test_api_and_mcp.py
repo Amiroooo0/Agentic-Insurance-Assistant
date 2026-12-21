@@ -96,7 +96,11 @@ def test_public_tunnel_cors_auth_ratelimit_and_guards(monkeypatch):
         # Health reports auth_required and validates X-Demo-Key
         assert client.get("/api/v1/health").json()["auth_required"] is True
         assert client.get("/api/v1/health").json()["key_valid"] is False
-        assert client.get("/api/v1/health", headers={"X-Demo-Key": "secret-pass"}).json()["key_valid"] is True
+        h_ok = client.get("/api/v1/health", headers={"X-Demo-Key": "secret-pass"}).json()
+        assert h_ok["key_valid"] is True
+        assert "available_models" in h_ok
+        assert "qwen3.5-9b-q4_k_m" in api_main._allowed_models()
+        assert api_main._normalize_model_tag("qwen3.5-9b-q4_k_m:latest") == "qwen3.5-9b-q4_k_m"
 
         # Missing or wrong passcode blocks GPU call
         r_401 = client.post("/api/v1/ask", json={"query": "تست", "use_llm": True})

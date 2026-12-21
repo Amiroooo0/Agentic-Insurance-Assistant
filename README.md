@@ -11,7 +11,7 @@ A sovereign, local-first **Multi-Agent Insurance Operations, Temporal RAG, Auton
 | Capability | `v0.2.1` (Legacy Prototype) | `v1.0.0` (Sovereign Studio) |
 | :--- | :--- | :--- |
 | **Orchestration** | Linear procedural Python script | Stateful **LangGraph** graph + live node trace + retry loop |
-| **Local GPU Inference** | `gemma3:4b` (4GB) | **`qwen3.5:4b`** (native text+vision+tool-calling) + head-to-head **`gemma3:4b-it-qat`** benchmark on **RTX 4050 (6 GB VRAM)** |
+| **Local GPU Inference** | `gemma3:4b` (4GB) | **`qwen3.5:4b`** (`100% GPU`, `7.8s` P50, `98.2/100`) + **`qwen3.5-9b-q4_k_m`** (`99.6/100`, `28/28 >= 90`) + **`gemma3:4b-it-qat`** (`93.2/100`) on **RTX 4050 (6 GB VRAM)** |
 | **Tool Execution** | None (LLM guessed math) | Real **FastMCP Server** (`8` typed `bimeh.*` tools): exact delay penalty, amnesty verifier, installments, PII, JSON-LD, draft auditor, Sodour-Yar |
 | **Escalation & Safety** | Silent `needs_human_escalation=False` override; `cannot_answer_from_context=true` leaked into JSON-LD | Hard **Claim-Span Critic**, prompt-injection guard, Iranian **Mod-11 PII scrubber**, structured **Ticket Handoff Packet** |
 | **Retrieval** | Dense-only + hardcoded template sub-queries (`0.9248` skew) & 17 hardcoded post IDs | **Table-preserving HTML→Markdown**, **Hybrid BM25 + Dense E5 + RRF**, YAML-driven taxonomy (zero post IDs), honest raw-query scoring |

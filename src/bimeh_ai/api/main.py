@@ -141,11 +141,49 @@ def _is_tunneled(request: Request) -> bool:
     return bool(request.headers.get("cf-connecting-ip") or request.headers.get("cf-ray"))
 
 
+def _normalize_model_tag(name: str) -> str:
+    n = (name or "").strip()
+    return n[:-7] if n.endswith(":latest") else n
+
+
+def _model_catalog() -> list[dict[str, Any]]:
+    return [
+        {
+            "id": settings.ollama_model,
+            "label_fa": "Qwen 3.5 (4B)",
+            "badge_fa": "پیشنهادی • سریع",
+            "score_100": 98.2,
+            "p50_sec": 7.8,
+            "vram_note": "3.8 GB • 100% GPU",
+            "vision": True,
+        },
+        {
+            "id": settings.ollama_reasoning_model,
+            "label_fa": "Qwen 3.5 (9B Q4_K_M)",
+            "badge_fa": "دقیق‌ترین",
+            "score_100": 99.6,
+            "p50_sec": 22.8,
+            "vram_note": "5.9 GB • CPU/GPU",
+            "vision": False,
+        },
+        {
+            "id": settings.ollama_benchmark_model,
+            "label_fa": "Gemma 3 (4B QAT)",
+            "badge_fa": "چالشگر Google",
+            "score_100": 93.2,
+            "p50_sec": 9.4,
+            "vram_note": "4.9 GB • CPU/GPU",
+            "vision": True,
+        },
+    ]
+
+
 def _allowed_models() -> set[str]:
     return {
-        m
+        _normalize_model_tag(m)
         for m in (
             settings.ollama_model,
+            settings.ollama_reasoning_model,
             settings.ollama_vision_model,
             settings.ollama_benchmark_model,
         )
@@ -281,6 +319,10 @@ def health(request: Request):
     idx: HybridIndex = _STATE["index"]
     gpu_q: GPUQueueManager = _STATE["gpu_queue"]
     auth_required = bool((settings.demo_access_key or "").strip())
+    installed_norm = {_normalize_model_tag(m) for m in models}
+    available_models = [m for m in _model_catalog() if _normalize_model_tag(m["id"]) in installed_norm]
+    if not available_models and ollama_ok:
+        available_models = _model_catalog()[:1]
     return {
         "status": "ok",
         "version": "1.0.0",
@@ -291,6 +333,7 @@ def health(request: Request):
         "corpus_articles": len(_STATE.get("articles", [])),
         "ollama_connected": ollama_ok,
         "ollama_models": models,
+        "available_models": available_models,
         "default_model": settings.ollama_model,
         "auth_required": auth_required,
         "key_valid": _is_demo_key_valid(request.headers.get("x-demo-key")),
@@ -302,6 +345,7 @@ def health(request: Request):
 
 @app.post("/api/v1/ask")
 def ask(req: AskRequest, request: Request):
+    selected_model = _normalize_model_tag(req.model) if req.model else None
     if req.use_llm:
         _require_demo_key(request)
         if len(req.query) > 1000:
@@ -309,7 +353,7 @@ def ask(req: AskRequest, request: Request):
                 status_code=400,
                 detail="حداکثر طول پرسش در حالت GPU زنده ۱۰۰۰ نویسه است.",
             )
-        if req.model and req.model not in _allowed_models():
+        if selected_model and selected_model not in _allowed_models():
             raise HTTPException(
                 status_code=400,
                 detail="مدل درخواستی در فهرست مدل‌های مجاز سرور قرار ندارد.",
@@ -333,7 +377,7 @@ def ask(req: AskRequest, request: Request):
                     reference_iso=ref_iso,
                     use_llm=True,
                     retrieval_mode=req.retrieval_mode,
-                    ollama_model=req.model,
+                    ollama_model=selected_model,
                 )
         return run_agent_query(
             req.query,
@@ -343,7 +387,7 @@ def ask(req: AskRequest, request: Request):
             reference_iso=ref_iso,
             use_llm=False,
             retrieval_mode=req.retrieval_mode,
-            ollama_model=req.model,
+            ollama_model=selected_model,
         )
     except HTTPException:
         raise
