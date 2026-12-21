@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from bimeh_ai.config import settings
 from bimeh_ai.core.jalali import jalali_days_between
+from bimeh_ai.core.ollama_utils import ensure_model_ready
 from bimeh_ai.core.persian import normalize_digits, normalize_persian
 
 
@@ -298,8 +299,9 @@ def extract_card_with_ollama_vlm(
         "options": {"temperature": 0.0, "num_ctx": 4096, "num_predict": 512, "repeat_penalty": 1.1},
         "messages": [{"role": "user", "content": prompt, "images": [img_b64]}],
     }
-    if "qwen" in mdl.lower():
+    if "qwen3" in mdl.lower():
         payload["think"] = False
+    ensure_model_ready(host, mdl)
     t0 = time.perf_counter()
     resp = requests.post(f"{host}/api/chat", json=payload, timeout=settings.ollama_timeout_sec)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0

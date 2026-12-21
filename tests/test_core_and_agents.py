@@ -377,6 +377,8 @@ def test_langgraph_workflow_never_leaks_and_honors_escalation(tmp_path: Path):
     assert q1_calc.payable_penalty_toman == 310 * 24595
     # Q15 regression: hypothetical "تمدید نکنم" must NEVER invent a 30/365-day lapse!
     assert _extract_penalty_slots("اگه بیمه شخص ثالثم رو تمدید نکنم آیا کارت سوخت باطل میشه؟", "1405/09/30") is None
+    # Current-year tariff question ("در سال 1405") must NEVER invent a 30-day lapse!
+    assert _extract_penalty_slots("جریمه دیرکرد روزانه بیمه موتورسیکلت در سال 1405 چقدر است؟", "1405/09/30") is None
     # Q4 regression: vehicle age ("۸ ساله") + expired driver's license ("۱۵ ماهه منقضی") must NEVER trigger delay penalty!
     assert _extract_penalty_slots("راننده مقصر که مست بوده و گواهینامه اش هم 15 ماهه منقضی شده، زده به خودروی سواری 8 ساله", "1405/09/30") is None
     assert _extract_inline_reference_jalali("الان ۲۲ آذر ۱۴۰۵ هست") == "1405/09/22"

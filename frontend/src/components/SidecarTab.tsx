@@ -20,11 +20,14 @@ const COMPOSE_SNIPPET = `# Air-gapped Sovereign Stack (Zero external API keys)
 docker compose up -d
 # Services:
 #   - qdrant :6333  (bimeh_mag_hybrid + temporal_fact_graph)
-#   - api    :8000  (FastAPI + OpenAPI 3.1 + LangGraph)
-#   - mcp    stdio  (FastMCP Server — 8 typed bimeh.* tools)
+#   - api    :8000  (FastAPI + OpenAPI 3.1 + LangGraph + Sodor-Yar v2)
+#   - mcp    stdio  (FastMCP Server — 11 typed bimeh.* tools)
 
-# Optional: share live RTX 4050 over HTTPS via Cloudflare Tunnel (mobile/remote demo)
-.\\scripts\\start_public_tunnel.ps1 -DemoKey "choose-a-code"`;
+# Share this laptop's GPU over HTTPS (Cloudflare Tunnel):
+# Linux/macOS:
+./scripts/start_public_tunnel.sh --demo-key "code"
+# Windows:
+.\\scripts\\start_public_tunnel.ps1 -DemoKey "code"`;
 
 const MCP_TOOLS = [
   ["bimeh.calc_delay_penalty", "محاسبه دقیق جریمه دیرکرد با سقف ۳۶۵ روز و وضعیت زنده بخشودگی"],
@@ -34,7 +37,10 @@ const MCP_TOOLS = [
   ["bimeh.audit_article_draft", "ممیزی زنده پیش‌نویس جدید برای کشف تناقض و نمره GEO"],
   ["bimeh.redact_iranian_pii", "ماسک‌سازی کد ملی (Mod-11)، موبایل، پلاک، شبا و ایمیل"],
   ["bimeh.validate_jsonld", "اعتبارسنجی قطعی اسکیمای FAQPage و مهار نشت پرامپت"],
-  ["bimeh.sodour_yar_validate_card", "کنترل منطقی کارت خودرو پیش از ارسال به میز صدور فناوران"],
+  ["bimeh.sodour_yar_validate_card", "کنترل منطقی فیلدهای کارت خودرو پیش از ارسال به میز صدور فناوران"],
+  ["bimeh.sodour_yar_health", "بررسی سلامت صدور-یار و دسترسی به مدل بینایی Qwen2.5-VL روی Ollama"],
+  ["bimeh.sodour_yar_extract_card", "استخراج مستقیم پلاک ۴بخشی و مشخصات کارت خودرو از تصویر با VLM محلی"],
+  ["bimeh.sodour_yar_audit_pre_issuance", "ممیزی کامل ۹ قاعده‌ای تصویر کارت خودرو در برابر فرم اظهارشده متقاضی"],
 ];
 
 export function SidecarTab({ onToast }: { onToast: (msg: string) => void }) {
@@ -91,7 +97,8 @@ export function SidecarTab({ onToast }: { onToast: (msg: string) => void }) {
         <div className="card-surface p-5">
           <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
             <Server className="h-4 w-4 text-brand-700 dark:text-blue-400" />
-            معماری Sidecar بدون تغییر در هسته <bdi className="font-mono">.NET Core / Next.js</bdi>
+            معماری Sidecar بدون تغییر در هسته{" "}
+            <bdi dir="ltr" className="inline-block font-mono">.NET Core / Next.js</bdi>
           </h3>
           <div className="mt-3 rounded-xl bg-slate-950 p-3">
             <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-400">
@@ -109,14 +116,14 @@ export function SidecarTab({ onToast }: { onToast: (msg: string) => void }) {
             <pre className="ltr-box overflow-auto text-[11px] leading-5 text-sky-300">{DOTNET_SNIPPET}</pre>
           </div>
           <div className="mt-3 rounded-xl bg-slate-950 p-3">
-            <pre className="ltr-box overflow-auto text-[11px] leading-5 text-emerald-300">{COMPOSE_SNIPPET}</pre>
+            <pre className="ltr-box overflow-x-auto whitespace-pre-wrap break-words text-[11px] leading-5 text-emerald-300">{COMPOSE_SNIPPET}</pre>
           </div>
         </div>
 
         <div className="card-surface p-5">
           <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
             <ShieldCheck className="h-4 w-4 text-emerald-700" />
-            سرور واقعی FastMCP (۸ ابزار تایپ‌شده)
+            سرور واقعی FastMCP (۱۱ ابزار تایپ‌شده)
           </h3>
           <div className="mt-3 space-y-2">
             {MCP_TOOLS.map(([name, desc]) => (

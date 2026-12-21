@@ -15,6 +15,7 @@ from bimeh_ai.core.persian import normalize_digits, tokenize_persian
 from bimeh_ai.graph.workflow import run_agent_query
 from bimeh_ai.retrieval.hybrid_index import HybridIndex
 from bimeh_ai.retrieval.temporal_registry import load_temporal_registry
+from bimeh_ai.sodour_yar.golden_set import load_golden_cases
 from bimeh_ai.tools.jsonld_builder import generate_llms_txt
 from bimeh_ai.tools.sodour_yar import VehicleCardFields, validate_vehicle_card_fields
 
@@ -242,13 +243,17 @@ def main() -> None:
         )
         seen_cids.add(cid)
 
+    # Sodor-Yar v2 Golden Set (7 synthetic vehicle cards for live upload + offline 9-rule evaluation)
+    sodour_golden_cases = load_golden_cases()
+    sodour_bench = _load_json(gen_dir / "sodour_yar_v2_benchmark.json", None)
+
     bundle = {
         "meta": {
             "studio_name_fa": "سامانه بومی ایجنتیک و ممیزی GEO بیمه",
-            "version": "1.0.0",
+            "version": "1.1.0",
             "generated_at_iso": ref_iso,
             "generated_at_jalali": ref_j,
-            "hardware_label": "NVIDIA GeForce RTX 4050 (6 GB VRAM) • 100% Local Ollama",
+            "hardware_label": f"{settings.gpu_label} • 100% Local Ollama",
             "primary_model": primary_model,
             "disclaimer_fa": "پلتفرم پژوهشی مبتنی بر صفحات عمومی bimeh.com/mag و اسناد کاملاً مصنوعی (Synthetic) — بدون دسترسی به داده خصوصی و بدون وابستگی به API خارجی.",
         },
@@ -267,6 +272,8 @@ def main() -> None:
         "inbox_runs": showcase_runs + extra_runs,
         "time_machine": {"queries": tm_queries, "snapshots": time_machine_snapshots},
         "sodour_yar_cases": sodour_cases,
+        "sodour_yar_golden_cases": sodour_golden_cases,
+        **({"sodour_yar_benchmark": sodour_bench} if sodour_bench else {}),
     }
 
     pub_data = Path("frontend") / "public" / "data"

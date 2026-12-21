@@ -1,28 +1,50 @@
-"""FastAPI Sovereign Sidecar with OpenAPI 3.1, strict CORS, Cloudflare Tunnel guards, and RTX 4050 GPU queue."""
+"""FastAPI Sovereign Sidecar uniting Multi-Agent Article Q&A, GEO Auditor, and Sodor-Yar Pre-Issuance Audit."""
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 import json
 import threading
 import time
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-import requests
-from fastapi import FastAPI, HTTPException, Request, Response
+import httpx
+from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field
 
 from bimeh_ai.auditor.conflict_graph import audit_corpus_zero_hardcode, audit_single_draft
 from bimeh_ai.config import settings
 from bimeh_ai.core.jalali import jalali_to_gregorian, today_jalali_pair
+from bimeh_ai.core.ollama_utils import (
+    fetch_ollama_tags_sync,
+    is_vision_model_name,
+    norm_model_name,
+    pick_best_chat_model,
+    pick_best_vision_model,
+)
 from bimeh_ai.graph.workflow import run_agent_query
 from bimeh_ai.memory.qa_memory import QAMemoryStore
 from bimeh_ai.retrieval.hybrid_index import HybridIndex
+from bimeh_ai.sodour_yar.card_renderer import render_vehicle_card_bytes
+from bimeh_ai.sodour_yar.golden_set import load_golden_cases
+from bimeh_ai.sodour_yar.normalizer import normalize_plate_value
+from bimeh_ai.sodour_yar.pipeline import evaluate_existing_card, extract_only, run_audit
+from bimeh_ai.sodour_yar.schemas import (
+    AuditResponse,
+    CardGenerateRequest,
+    DeclaredPolicyForm,
+    EvaluateFieldsRequest,
+    ExtractResponse,
+    PlateParts,
+)
+from bimeh_ai.sodour_yar.vlm_extractor import check_ollama_health
 from bimeh_ai.tools.installment_calc import calculate_installment_plan
 from bimeh_ai.tools.jsonld_builder import generate_llms_txt
 from bimeh_ai.tools.penalty_calc import PenaltyCalculationInput, calculate_delay_penalty
@@ -54,7 +76,6 @@ class SlidingWindowRateLimiter:
                 retry_after = max(1, int(round(60.0 - (now - dq[0]))))
                 return False, retry_after
             dq.append(now)
-            # Prune idle IPs occasionally so memory stays bounded
             if len(self._buckets) > 1024:
                 stale = [ip for ip, b in self._buckets.items() if not b or b[-1] <= cutoff]
                 for ip in stale:
@@ -63,7 +84,7 @@ class SlidingWindowRateLimiter:
 
 
 class GPUQueueManager:
-    """Bounded serial concurrency gate protecting 6 GB RTX 4050 VRAM from burst requests."""
+    """Bounded serial concurrency gate protecting laptop GPU VRAM from burst requests."""
 
     def __init__(self, max_concurrent: int, max_queue_depth: int, max_wait_sec: float) -> None:
         self.max_concurrent = max_concurrent
@@ -83,8 +104,7 @@ class GPUQueueManager:
                 "max_queue_depth": self.max_queue_depth,
             }
 
-    @contextmanager
-    def slot(self) -> Iterator[None]:
+    def _acquire(self) -> None:
         with self._lock:
             if self._active >= self.max_concurrent and self._waiting >= self.max_queue_depth:
                 raise HTTPException(
@@ -105,15 +125,32 @@ class GPUQueueManager:
             with self._lock:
                 self._waiting -= 1
                 self._active += 1
-            yield
-        finally:
-            if acquired:
-                with self._lock:
-                    self._active -= 1
-                self._sem.release()
-            else:
+        except BaseException:
+            if not acquired:
                 with self._lock:
                     self._waiting = max(0, self._waiting - 1)
+            raise
+
+    def _release(self) -> None:
+        with self._lock:
+            self._active = max(0, self._active - 1)
+        self._sem.release()
+
+    @contextmanager
+    def slot(self) -> Iterator[None]:
+        self._acquire()
+        try:
+            yield
+        finally:
+            self._release()
+
+    @asynccontextmanager
+    async def async_slot(self) -> AsyncIterator[None]:
+        await asyncio.to_thread(self._acquire)
+        try:
+            yield
+        finally:
+            self._release()
 
 
 _STATE: dict[str, Any] = {}
@@ -142,14 +179,22 @@ def _is_tunneled(request: Request) -> bool:
 
 
 def _normalize_model_tag(name: str) -> str:
-    n = (name or "").strip()
-    return n[:-7] if n.endswith(":latest") else n
+    return norm_model_name(name)
 
 
-def _model_catalog() -> list[dict[str, Any]]:
+def _known_model_catalog() -> list[dict[str, Any]]:
     return [
         {
-            "id": settings.ollama_model,
+            "id": "qwen3.5-9b",
+            "label_fa": "Qwen 3.5 (9B)",
+            "badge_fa": "فعال روی RTX 5060",
+            "score_100": 99.6,
+            "p50_sec": 12.0,
+            "vram_note": "5.3 GB • 100% GPU",
+            "vision": False,
+        },
+        {
+            "id": "qwen3.5:4b",
             "label_fa": "Qwen 3.5 (4B)",
             "badge_fa": "پیشنهادی • سریع",
             "score_100": 98.2,
@@ -167,6 +212,15 @@ def _model_catalog() -> list[dict[str, Any]]:
             "vision": False,
         },
         {
+            "id": settings.ollama_vision_model,
+            "label_fa": "Qwen 2.5-VL (7B)",
+            "badge_fa": "بینایی صدور-یار",
+            "score_100": 100.0,
+            "p50_sec": 3.4,
+            "vram_note": "5.3 GB • 100% GPU",
+            "vision": True,
+        },
+        {
             "id": settings.ollama_benchmark_model,
             "label_fa": "Gemma 3 (4B QAT)",
             "badge_fa": "چالشگر Google",
@@ -178,17 +232,52 @@ def _model_catalog() -> list[dict[str, Any]]:
     ]
 
 
-def _allowed_models() -> set[str]:
-    return {
+def _build_available_models(installed: list[str], meta: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    catalog_by_norm = {_normalize_model_tag(m["id"]): m for m in _known_model_catalog()}
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for raw_name in installed:
+        norm = _normalize_model_tag(raw_name)
+        if not norm or norm in seen:
+            continue
+        seen.add(norm)
+        if norm in catalog_by_norm:
+            out.append(catalog_by_norm[norm])
+        else:
+            info = meta.get(raw_name, {})
+            size_gb = round(float(info.get("size", 0)) / (1024**3), 1)
+            details = info.get("details") or {}
+            out.append(
+                {
+                    "id": norm,
+                    "label_fa": norm,
+                    "badge_fa": "نصب‌شده محلی",
+                    "score_100": 0.0,
+                    "p50_sec": 10.0,
+                    "vram_note": f"{size_gb} GB • {details.get('quantization_level', 'Ollama')}" if size_gb else "Ollama",
+                    "vision": is_vision_model_name(norm),
+                }
+            )
+    return out
+
+
+def _allowed_models(installed: list[str] | None = None) -> set[str]:
+    base = {
         _normalize_model_tag(m)
         for m in (
             settings.ollama_model,
             settings.ollama_reasoning_model,
             settings.ollama_vision_model,
             settings.ollama_benchmark_model,
+            "qwen3.5-9b",
+            "qwen3.5:4b",
+            "qwen2.5vl:7b",
         )
         if m
     }
+    if installed:
+        base.update(_normalize_model_tag(m) for m in installed if m)
+    return base
 
 
 def _is_demo_key_valid(provided: str | None) -> bool:
@@ -219,6 +308,39 @@ def _enforce_rate_limit(request: Request) -> None:
         )
 
 
+async def _read_image_bytes(upload: UploadFile) -> bytes:
+    max_bytes = settings.sodour_yar_max_upload_mb * 1024 * 1024
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await upload.read(1024 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"حجم تصویر از سقف مجاز ({settings.sodour_yar_max_upload_mb} مگابایت) بیشتر است.",
+            )
+        chunks.append(chunk)
+    data = b"".join(chunks)
+    if not data:
+        raise HTTPException(status_code=400, detail="فایل تصویر آپلودشده خالی است.")
+    return data
+
+
+def _map_sodour_yar_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, (UnidentifiedImageError, OSError, Image.DecompressionBombError)):
+        return HTTPException(status_code=400, detail="Invalid or corrupted image file.")
+    if isinstance(exc, httpx.TimeoutException):
+        return HTTPException(status_code=504, detail="VLM extraction timed out.")
+    if isinstance(exc, httpx.HTTPError):
+        return HTTPException(status_code=503, detail=f"VLM service error: {exc}")
+    if isinstance(exc, (ValueError, json.JSONDecodeError)):
+        return HTTPException(status_code=502, detail=f"VLM returned invalid JSON payload: {exc}")
+    return HTTPException(status_code=500, detail=f"Sodor-Yar error: {exc}")
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     idx = HybridIndex()
@@ -232,9 +354,12 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="Bimeh.com Sovereign Agentic Ops & GEO Sidecar",
-    version="1.0.0",
-    description="100% sovereign, local-first multi-agent insurance API designed as a drop-in Docker sidecar for .NET Core / Next.js stacks.",
+    title="Bimeh.com Sovereign Agentic Ops & Sodor-Yar Sidecar",
+    version="1.1.0",
+    description=(
+        "100% sovereign, local-first multi-agent insurance API uniting LangGraph article Q&A, "
+        "zero-hardcode GEO auditing, and Sodor-Yar Qwen2.5-VL pre-issuance vehicle card auditing."
+    ),
     lifespan=lifespan,
 )
 
@@ -251,7 +376,6 @@ app.add_middleware(
 async def private_network_and_security_headers(request: Request, call_next):
     origin = request.headers.get("origin", "")
     allowed = set(settings.cors_origin_list())
-    # Allows https://kia8506.github.io to talk cleanly to local http://127.0.0.1:8000 in Chromium browsers
     if request.method == "OPTIONS" and request.headers.get("access-control-request-private-network"):
         resp = Response(status_code=204)
         if origin in allowed:
@@ -306,35 +430,41 @@ class SodourYarRequest(BaseModel):
 
 @app.get("/api/v1/health")
 def health(request: Request):
-    ollama_ok = False
-    models: list[str] = []
-    try:
-        r = requests.get(f"{settings.ollama_host.rstrip('/')}/api/tags", timeout=2)
-        if r.status_code == 200:
-            ollama_ok = True
-            models = [m["name"] for m in r.json().get("models", [])]
-    except Exception:
-        pass
+    ollama_ok, installed_models, model_meta = fetch_ollama_tags_sync(settings.ollama_host, timeout=2.0)
     ref_iso, ref_j = today_jalali_pair(settings.resolve_reference_iso())
     idx: HybridIndex = _STATE["index"]
     gpu_q: GPUQueueManager = _STATE["gpu_queue"]
     auth_required = bool((settings.demo_access_key or "").strip())
-    installed_norm = {_normalize_model_tag(m) for m in models}
-    available_models = [m for m in _model_catalog() if _normalize_model_tag(m["id"]) in installed_norm]
-    if not available_models and ollama_ok:
-        available_models = _model_catalog()[:1]
+
+    available_models = _build_available_models(installed_models, model_meta)
+    default_chat = pick_best_chat_model(
+        installed_models,
+        [settings.ollama_model, "qwen3.5-9b", "qwen3.5:4b", settings.ollama_reasoning_model],
+    ) or settings.ollama_model
+    active_vision = pick_best_vision_model(
+        installed_models,
+        [settings.ollama_vision_model, "qwen2.5vl:7b", "qwen3.5:4b", settings.ollama_benchmark_model],
+    )
+    chat_models = [m for m in available_models if not (m["id"] == "qwen2.5vl:7b" and len(available_models) > 1)]
+
     return {
         "status": "ok",
-        "version": "1.0.0",
+        "version": "1.1.0",
+        "gpu_label": settings.gpu_label,
         "reference_iso": ref_iso,
         "reference_jalali": ref_j,
         "indexed_chunks": len(idx.chunks),
         "has_dense_vectors": idx.embeddings is not None,
         "corpus_articles": len(_STATE.get("articles", [])),
         "ollama_connected": ollama_ok,
-        "ollama_models": models,
-        "available_models": available_models,
-        "default_model": settings.ollama_model,
+        "ollama_models": installed_models,
+        "available_models": chat_models or available_models,
+        "all_models": available_models,
+        "default_model": default_chat,
+        "vision_model": active_vision or settings.ollama_vision_model,
+        "vision_available": bool(ollama_ok and active_vision),
+        "sodor_yar_ready": bool(ollama_ok and active_vision),
+        "max_upload_mb": settings.sodour_yar_max_upload_mb,
         "auth_required": auth_required,
         "key_valid": _is_demo_key_valid(request.headers.get("x-demo-key")),
         "public_tunnel": _is_tunneled(request),
@@ -343,8 +473,26 @@ def health(request: Request):
     }
 
 
+@app.get("/api/v1/articles")
+def list_articles(limit: int = 250):
+    articles = _STATE.get("articles", [])
+    substantive = [a for a in articles if a.get("content_type") != "branch_directory"]
+    capped = substantive[: max(1, min(limit, 500))]
+    return [
+        {
+            "id": a.get("id"),
+            "title": a.get("title", ""),
+            "url": a.get("url", ""),
+            "domain_scope": a.get("domain_scope", "general"),
+            "modified_jalali": a.get("modified_jalali", ""),
+            "effective_year": a.get("effective_year", ""),
+        }
+        for a in capped
+    ]
+
+
 @app.post("/api/v1/ask")
-def ask(req: AskRequest, request: Request):
+async def ask(req: AskRequest, request: Request):
     selected_model = _normalize_model_tag(req.model) if req.model else None
     if req.use_llm:
         _require_demo_key(request)
@@ -353,10 +501,16 @@ def ask(req: AskRequest, request: Request):
                 status_code=400,
                 detail="حداکثر طول پرسش در حالت GPU زنده ۱۰۰۰ نویسه است.",
             )
-        if selected_model and selected_model not in _allowed_models():
+        _, installed, _ = await asyncio.to_thread(fetch_ollama_tags_sync, settings.ollama_host, timeout=2.0)
+        if selected_model and selected_model not in _allowed_models(installed):
             raise HTTPException(
                 status_code=400,
                 detail="مدل درخواستی در فهرست مدل‌های مجاز سرور قرار ندارد.",
+            )
+        if not selected_model:
+            selected_model = pick_best_chat_model(
+                installed,
+                [settings.ollama_model, "qwen3.5-9b", "qwen3.5:4b", settings.ollama_reasoning_model],
             )
         _enforce_rate_limit(request)
 
@@ -368,8 +522,9 @@ def ask(req: AskRequest, request: Request):
     gpu_q: GPUQueueManager = _STATE["gpu_queue"]
     try:
         if req.use_llm:
-            with gpu_q.slot():
-                return run_agent_query(
+            async with gpu_q.async_slot():
+                return await asyncio.to_thread(
+                    run_agent_query,
                     req.query,
                     index=_STATE["index"],
                     memory_store=_STATE["memory"],
@@ -379,7 +534,8 @@ def ask(req: AskRequest, request: Request):
                     retrieval_mode=req.retrieval_mode,
                     ollama_model=selected_model,
                 )
-        return run_agent_query(
+        return await asyncio.to_thread(
+            run_agent_query,
             req.query,
             index=_STATE["index"],
             memory_store=_STATE["memory"],
@@ -458,8 +614,138 @@ def review_memory(memory_id: str, req: MemoryReviewRequest, request: Request):
     return updated.model_dump()
 
 
-@app.post("/api/v1/sodour-yar/inspect")
-def inspect_card(req: SodourYarRequest, request: Request):
+# === Sodor-Yar v2 Integrated Pre-Issuance Vehicle Card Engine ===
+
+
+@app.get("/api/v1/sodour-yar/health", tags=["sodor-yar"])
+async def sodour_yar_health() -> dict[str, Any]:
+    ollama_status = await check_ollama_health()
+    ready = bool(ollama_status.get("reachable") and ollama_status.get("model_available"))
+    _, ref_j = today_jalali_pair(settings.resolve_reference_iso())
+    current_year = int(ref_j.split("/")[0])
+    return {
+        "status": "ok" if ready else "degraded",
+        "service": "sodor-yar",
+        "current_jalali_year": current_year,
+        "max_upload_mb": settings.sodour_yar_max_upload_mb,
+        "ollama": ollama_status,
+    }
+
+
+@app.get("/api/v1/sodour-yar/golden-cases", tags=["sodor-yar"])
+def sodour_yar_golden_cases() -> list[dict[str, Any]]:
+    return load_golden_cases()
+
+
+@app.post("/api/v1/sodour-yar/generate-card", tags=["sodor-yar"])
+@app.post("/v1/generate-card", tags=["sodor-yar"])
+async def generate_vehicle_card(payload: CardGenerateRequest) -> Response:
+    normalized_plate = normalize_plate_value(payload.plate)
+    if not normalized_plate.is_complete():
+        raise HTTPException(
+            status_code=400,
+            detail="Plate must include 2 left digits, 1 Persian letter, 3 middle digits, and a 2-digit Iran code.",
+        )
+
+    card_dict = {
+        "plate": normalized_plate.model_dump(),
+        "vehicle_type": payload.vehicle_type,
+        "brand_model": payload.brand_model,
+        "usage": payload.usage,
+        "model_year": payload.model_year,
+        "color": payload.color,
+        "vin": payload.vin.strip().upper(),
+        "engine_number": payload.engine_number.strip(),
+        "chassis_number": payload.chassis_number.strip().upper(),
+    }
+    effects = {
+        "occlude_usage": payload.occlude_usage,
+        "heavy_blur": payload.heavy_blur,
+    }
+    jpeg_bytes = await asyncio.to_thread(render_vehicle_card_bytes, card_dict, effects=effects)
+    return Response(content=jpeg_bytes, media_type="image/jpeg")
+
+
+@app.post("/api/v1/sodour-yar/extract", response_model=ExtractResponse, tags=["sodor-yar"])
+@app.post("/v1/extract", response_model=ExtractResponse, tags=["sodor-yar"])
+async def extract_vehicle_card(
+    request: Request,
+    image: Annotated[UploadFile, File(description="Iranian vehicle registration card image (JPEG/PNG/WebP).")],
+) -> ExtractResponse:
+    _require_demo_key(request)
+    _enforce_rate_limit(request)
+    image_bytes = await _read_image_bytes(image)
+    gpu_q: GPUQueueManager = _STATE["gpu_queue"]
+    try:
+        async with gpu_q.async_slot():
+            card, timing, model_used = await extract_only(image_bytes)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise _map_sodour_yar_error(exc) from exc
+
+    return ExtractResponse(extracted_card=card, timing=timing, model_used=model_used)
+
+
+@app.post("/api/v1/sodour-yar/audit", response_model=AuditResponse, tags=["sodor-yar"])
+@app.post("/v1/audit", response_model=AuditResponse, tags=["sodor-yar"])
+async def audit_pre_issuance(
+    request: Request,
+    image: Annotated[UploadFile, File(description="Iranian vehicle registration card image (JPEG/PNG/WebP).")],
+    declared_plate_two_digits: Annotated[str, Form(description="Left 2 digits of the plate (e.g. '12').")],
+    declared_plate_letter: Annotated[str, Form(description="Single Persian plate letter (e.g. 'ب', 'ت', 'ع').")],
+    declared_plate_three_digits: Annotated[str, Form(description="Middle 3 digits of the plate (e.g. '345').")],
+    declared_plate_iran_code: Annotated[str, Form(description="Right 2-digit Iran region code (e.g. '66').")],
+    declared_usage: Annotated[str, Form(description="Vehicle usage declared by applicant (e.g. 'شخصی' or 'personal').")],
+    declared_model_year: Annotated[int, Form(ge=1350, le=1430, description="4-digit Jalali model year declared by applicant.")],
+    declared_vehicle_type: Annotated[str, Form(description="Vehicle type declared by applicant (e.g. 'سواری' or 'sedan').")],
+    declared_discount_years: Annotated[int, Form(ge=0, le=30, description="Declared no-claim discount years.")],
+    declared_discount_percent: Annotated[int, Form(ge=0, le=100, description="Declared no-claim discount percentage.")],
+    has_previous_policy_transfer: Annotated[
+        bool,
+        Form(description="Whether applicant claims discount transfer from a previous policy."),
+    ] = False,
+) -> AuditResponse:
+    _require_demo_key(request)
+    _enforce_rate_limit(request)
+    image_bytes = await _read_image_bytes(image)
+    form = DeclaredPolicyForm(
+        declared_plate=PlateParts(
+            two_digits=declared_plate_two_digits,
+            letter=declared_plate_letter,
+            three_digits=declared_plate_three_digits,
+            iran_code=declared_plate_iran_code,
+        ),
+        declared_usage=declared_usage,
+        declared_model_year=declared_model_year,
+        declared_vehicle_type=declared_vehicle_type,
+        declared_discount_years=declared_discount_years,
+        declared_discount_percent=declared_discount_percent,
+        has_previous_policy_transfer=has_previous_policy_transfer,
+    )
+
+    gpu_q: GPUQueueManager = _STATE["gpu_queue"]
+    try:
+        async with gpu_q.async_slot():
+            return await run_audit(image_bytes, form)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise _map_sodour_yar_error(exc) from exc
+
+
+@app.post("/api/v1/sodour-yar/evaluate-fields", response_model=AuditResponse, tags=["sodor-yar"])
+def evaluate_vehicle_card_fields_v2(req: EvaluateFieldsRequest) -> AuditResponse:
+    return evaluate_existing_card(
+        req.extracted_card,
+        req.declared_form,
+        current_jalali_year=req.current_jalali_year,
+    )
+
+
+@app.post("/api/v1/sodour-yar/inspect", tags=["sodor-yar"])
+async def inspect_card(req: SodourYarRequest, request: Request):
+    """Legacy v1.0 endpoint supporting deterministic SVG fields or named synthetic cards."""
     _, ref_j = today_jalali_pair(settings.resolve_reference_iso())
     if req.fields is not None:
         return validate_vehicle_card_fields(req.case_id, req.fields, reference_jalali=ref_j).model_dump()
@@ -469,13 +755,22 @@ def inspect_card(req: SodourYarRequest, request: Request):
         safe_name = Path(req.image_filename).name
         card_path = settings.data_dir / "synthetic_cards" / safe_name
         if not card_path.exists():
+            card_path = settings.data_dir / "sodour_yar_cards" / safe_name
+        if not card_path.exists():
             raise HTTPException(status_code=404, detail="Synthetic card image not found")
         gpu_q: GPUQueueManager = _STATE["gpu_queue"]
-        with gpu_q.slot():
-            return extract_card_with_ollama_vlm(
-                card_path,
-                case_id=req.case_id,
-                claimed_usage_on_order=req.claimed_usage_on_order,
-                reference_jalali=ref_j,
-            ).model_dump()
+        try:
+            async with gpu_q.async_slot():
+                res = await asyncio.to_thread(
+                    extract_card_with_ollama_vlm,
+                    card_path,
+                    case_id=req.case_id,
+                    claimed_usage_on_order=req.claimed_usage_on_order,
+                    reference_jalali=ref_j,
+                )
+                return res.model_dump()
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise _map_sodour_yar_error(exc) from exc
     raise HTTPException(status_code=400, detail="Provide either image_filename or fields.")

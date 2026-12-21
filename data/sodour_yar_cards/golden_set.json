@@ -1,0 +1,275 @@
+[
+  {
+    "case_id": "CASE_01_CLEAN",
+    "description": "Clean application; all card fields match the declared policy form.",
+    "image_path": "synthetic_data/cards/CASE_01_CLEAN.jpg",
+    "ground_truth_card": {
+      "plate": {
+        "two_digits": "12",
+        "letter": "ب",
+        "three_digits": "345",
+        "iran_code": "66"
+      },
+      "vehicle_type": "سواری",
+      "brand_model": "پژو ۲۰۷",
+      "usage": "شخصی",
+      "model_year": 1401,
+      "color": "سفید",
+      "vin": "NAZ84123456789012",
+      "engine_number": "12401987654",
+      "chassis_number": "NAZ84123456789012"
+    },
+    "declared_form": {
+      "declared_plate": {
+        "two_digits": "12",
+        "letter": "ب",
+        "three_digits": "345",
+        "iran_code": "66"
+      },
+      "declared_usage": "شخصی",
+      "declared_model_year": 1401,
+      "declared_vehicle_type": "سواری",
+      "declared_discount_years": 3,
+      "declared_discount_percent": 15,
+      "has_previous_policy_transfer": false
+    },
+    "expected_verdict": "PASS",
+    "expected_error_codes": []
+  },
+  {
+    "case_id": "CASE_02_TAXI_USAGE",
+    "description": "Taxi card (yellow plate with letter ت + taxi usage) declared as personal.",
+    "image_path": "synthetic_data/cards/CASE_02_TAXI_USAGE.jpg",
+    "ground_truth_card": {
+      "plate": {
+        "two_digits": "44",
+        "letter": "ت",
+        "three_digits": "210",
+        "iran_code": "11"
+      },
+      "vehicle_type": "سواری",
+      "brand_model": "سمند سورن",
+      "usage": "تاکسی",
+      "model_year": 1400,
+      "color": "زرد",
+      "vin": "NAZ91123456789034",
+      "engine_number": "14800112233",
+      "chassis_number": "NAZ91123456789034"
+    },
+    "declared_form": {
+      "declared_plate": {
+        "two_digits": "44",
+        "letter": "ت",
+        "three_digits": "210",
+        "iran_code": "11"
+      },
+      "declared_usage": "شخصی",
+      "declared_model_year": 1400,
+      "declared_vehicle_type": "سواری",
+      "declared_discount_years": 2,
+      "declared_discount_percent": 10,
+      "has_previous_policy_transfer": false
+    },
+    "expected_verdict": "REJECT",
+    "expected_error_codes": [
+      "ERR_USAGE_MISMATCH",
+      "ERR_PLATE_USAGE_CONFLICT"
+    ]
+  },
+  {
+    "case_id": "CASE_03_HIDDEN_PUBLIC",
+    "description": "Usage field occluded on card, but public plate letter ع contradicts personal declaration.",
+    "image_path": "synthetic_data/cards/CASE_03_HIDDEN_PUBLIC.jpg",
+    "ground_truth_card": {
+      "plate": {
+        "two_digits": "22",
+        "letter": "ع",
+        "three_digits": "555",
+        "iran_code": "77"
+      },
+      "vehicle_type": "سواری",
+      "brand_model": "پژو ۴۰۵",
+      "usage": "عمومی",
+      "model_year": 1399,
+      "color": "نقره‌ای",
+      "vin": "NAZ77123456789056",
+      "engine_number": "11900445566",
+      "chassis_number": "NAZ77123456789056"
+    },
+    "declared_form": {
+      "declared_plate": {
+        "two_digits": "22",
+        "letter": "ع",
+        "three_digits": "555",
+        "iran_code": "77"
+      },
+      "declared_usage": "شخصی",
+      "declared_model_year": 1399,
+      "declared_vehicle_type": "سواری",
+      "declared_discount_years": 4,
+      "declared_discount_percent": 20,
+      "has_previous_policy_transfer": false
+    },
+    "expected_verdict": "REJECT",
+    "expected_error_codes": [
+      "ERR_PLATE_USAGE_CONFLICT"
+    ]
+  },
+  {
+    "case_id": "CASE_04_IMPOSSIBLE_DISCOUNT",
+    "description": "Model year 1404 vehicle claiming 6 discount years (30%) without policy transfer.",
+    "image_path": "synthetic_data/cards/CASE_04_IMPOSSIBLE_DISCOUNT.jpg",
+    "ground_truth_card": {
+      "plate": {
+        "two_digits": "31",
+        "letter": "ب",
+        "three_digits": "712",
+        "iran_code": "10"
+      },
+      "vehicle_type": "سواری",
+      "brand_model": "پژو ۲۰۷ اتوماتیک",
+      "usage": "شخصی",
+      "model_year": 1404,
+      "color": "مشکی",
+      "vin": "NAZ44123456789078",
+      "engine_number": "19404112200",
+      "chassis_number": "NAZ44123456789078"
+    },
+    "declared_form": {
+      "declared_plate": {
+        "two_digits": "31",
+        "letter": "ب",
+        "three_digits": "712",
+        "iran_code": "10"
+      },
+      "declared_usage": "شخصی",
+      "declared_model_year": 1404,
+      "declared_vehicle_type": "سواری",
+      "declared_discount_years": 6,
+      "declared_discount_percent": 30,
+      "has_previous_policy_transfer": false
+    },
+    "expected_verdict": "REJECT",
+    "expected_error_codes": [
+      "ERR_DISCOUNT_EXCEEDS_AGE"
+    ]
+  },
+  {
+    "case_id": "CASE_05_TRANSFER_HITL",
+    "description": "Model year 1404 vehicle claiming 7 discount years with previous policy transfer flagged (HITL).",
+    "image_path": "synthetic_data/cards/CASE_05_TRANSFER_HITL.jpg",
+    "ground_truth_card": {
+      "plate": {
+        "two_digits": "51",
+        "letter": "ب",
+        "three_digits": "812",
+        "iran_code": "20"
+      },
+      "vehicle_type": "سواری",
+      "brand_model": "دنا پلاس",
+      "usage": "شخصی",
+      "model_year": 1404,
+      "color": "تیتانیوم",
+      "vin": "NAZ55123456789090",
+      "engine_number": "18404998877",
+      "chassis_number": "NAZ55123456789090"
+    },
+    "declared_form": {
+      "declared_plate": {
+        "two_digits": "51",
+        "letter": "ب",
+        "three_digits": "812",
+        "iran_code": "20"
+      },
+      "declared_usage": "شخصی",
+      "declared_model_year": 1404,
+      "declared_vehicle_type": "سواری",
+      "declared_discount_years": 7,
+      "declared_discount_percent": 35,
+      "has_previous_policy_transfer": true
+    },
+    "expected_verdict": "FLAG_FOR_REVIEW",
+    "expected_error_codes": [
+      "ERR_DISCOUNT_TRANSFER_VERIFY"
+    ]
+  },
+  {
+    "case_id": "CASE_06_PLATE_AND_CLASS",
+    "description": "Pickup cargo truck on card declared as sedan with mismatched license plate.",
+    "image_path": "synthetic_data/cards/CASE_06_PLATE_AND_CLASS.jpg",
+    "ground_truth_card": {
+      "plate": {
+        "two_digits": "12",
+        "letter": "ج",
+        "three_digits": "345",
+        "iran_code": "66"
+      },
+      "vehicle_type": "وانت",
+      "brand_model": "نیسان زامیاد",
+      "usage": "باری",
+      "model_year": 1398,
+      "color": "آبی",
+      "vin": "NAS66123456789011",
+      "engine_number": "13980776655",
+      "chassis_number": "NAS66123456789011"
+    },
+    "declared_form": {
+      "declared_plate": {
+        "two_digits": "98",
+        "letter": "ب",
+        "three_digits": "765",
+        "iran_code": "11"
+      },
+      "declared_usage": "باری",
+      "declared_model_year": 1398,
+      "declared_vehicle_type": "سواری",
+      "declared_discount_years": 3,
+      "declared_discount_percent": 15,
+      "has_previous_policy_transfer": false
+    },
+    "expected_verdict": "REJECT",
+    "expected_error_codes": [
+      "ERR_PLATE_MISMATCH",
+      "ERR_VEHICLE_CLASS_CONFLICT"
+    ]
+  },
+  {
+    "case_id": "CASE_07_BLURRY_CARD",
+    "description": "Heavily blurred and overexposed card; must trigger unreadable readability gate.",
+    "image_path": "synthetic_data/cards/CASE_07_BLURRY_CARD.jpg",
+    "ground_truth_card": {
+      "plate": {
+        "two_digits": "63",
+        "letter": "س",
+        "three_digits": "901",
+        "iran_code": "33"
+      },
+      "vehicle_type": "سواری",
+      "brand_model": "کوییک",
+      "usage": "شخصی",
+      "model_year": 1402,
+      "color": "سفید",
+      "vin": "NAS33123456789022",
+      "engine_number": "14020332211",
+      "chassis_number": "NAS33123456789022"
+    },
+    "declared_form": {
+      "declared_plate": {
+        "two_digits": "63",
+        "letter": "س",
+        "three_digits": "901",
+        "iran_code": "33"
+      },
+      "declared_usage": "شخصی",
+      "declared_model_year": 1402,
+      "declared_vehicle_type": "سواری",
+      "declared_discount_years": 2,
+      "declared_discount_percent": 10,
+      "has_previous_policy_transfer": false
+    },
+    "expected_verdict": "FLAG_FOR_REVIEW",
+    "expected_error_codes": [
+      "UNREADABLE_IMAGE"
+    ]
+  }
+]

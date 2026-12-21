@@ -111,7 +111,7 @@ export function OverviewTab({
       tone: "text-emerald-700 dark:text-emerald-400",
     },
     {
-      label: headlineAvgSec > 0 ? "سریع‌ترین مدل بومی (RTX 4050)" : "سرعت موتور محلی مرورگر",
+      label: headlineAvgSec > 0 ? "سریع‌ترین مدل (بنچمارک RTX 4050)" : "سرعت موتور محلی مرورگر",
       value: headlineAvgSec > 0 ? `${toFaDigits(headlineAvgSec)} ثانیه` : "زیر ۵ ms",
       sub: headlineAvgSec > 0 ? `4B: ۹۸.۲/۱۰۰ (۱۰۰٪ GPU) • 9B: ۹۹.۶/۱۰۰` : "BM25 + PII + ماشین‌حساب قطعی (آماده اتصال Ollama)",
       tone: "text-indigo-700 dark:text-indigo-400",
@@ -119,12 +119,12 @@ export function OverviewTab({
   ];
 
   const launchers = [
-    { id: "playground", title: "مشاور زنده + ردپای ایجنت", desc: "هر سؤالی بپرسید؛ پاک‌سازی PII، محاسبه دقیق و ردپای گراف زنده اجرا می‌شود.", icon: Sparkles },
-    { id: "timemachine", title: "سفر در زمان مقررات", desc: "اسلایدر تاریخ شمسی را از ۲۹ آذر تا ۱ دی و ۱۴۰۶ بکشید و تغییر زنده احکام را ببینید.", icon: Clock },
+    { id: "sodouryar", title: "صدور-یار — آپلود و ممیزی کارت خودرو", desc: "آپلود تصویر کارت، استخراج با Qwen2.5-VL روی GPU، پلاک ۴بخشی ایران، ۹ قاعده قطعی و مولد کارت مصنوعی.", icon: ScanLine },
+    { id: "playground", title: "پرسش از مقالات + GPU زنده", desc: "هر سؤالی از مقالات بپرسید؛ پاک‌سازی PII، محاسبه دقیق و ردپای گراف LangGraph زنده اجرا می‌شود.", icon: Sparkles },
+    { id: "timemachine", title: "سفر در زمان مقررات", desc: "اسلایدر تاریخ شمسی را از ۲۵ آذر تا ۱ دی و ۱۴۰۶ بکشید و تغییر زنده احکام را ببینید.", icon: Clock },
     { id: "auditor", title: "ممیزی خودکار + آزمایش پیش‌نویس", desc: "گراف تناقض مقالات مجله + تست زنده روی هر متن پیش‌نویس جدید.", icon: FileSearch },
     { id: "inbox", title: "کارتابل عملیات و HITL", desc: "پاسخ‌دهی به کامنت‌های واقعی، بسته ارجاع فوری و صف تأیید انسانی.", icon: Inbox },
-    { id: "sodouryar", title: "آزمایشگاه صدور-یار (Synthetic)", desc: "استخراج کارت ماشین مصنوعی + کشف مغایرت سیلندر، VIN و کاربری پیش از صدور.", icon: ScanLine },
-    { id: "sidecar", title: "پکیج Sidecar (.NET / MCP)", desc: "قرارداد OpenAPI، کلاینت C# دات‌نت ۸، Docker و تحلیل حساسیت بازگشت سرمایه", icon: ShieldCheck },
+    { id: "sidecar", title: "پکیج Sidecar (.NET / ۱۱ ابزار MCP)", desc: "قرارداد OpenAPI، کلاینت C# دات‌نت ۸، تونل HTTPS لینوکس/ویندوز و تحلیل ROI.", icon: ShieldCheck },
   ];
 
   return (
@@ -138,10 +138,16 @@ export function OverviewTab({
             </h2>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{roleHighlight[role]}</p>
           </div>
-          <button type="button" onClick={() => onNavigate("playground")} className="btn-primary">
-            شروع آزمون زنده
-            <ArrowLeft className="h-4 w-4" />
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => onNavigate("sodouryar")} className="btn-primary">
+              <ScanLine className="h-4 w-4" />
+              آپلود کارت (صدور-یار)
+            </button>
+            <button type="button" onClick={() => onNavigate("playground")} className="btn-secondary">
+              پرسش از مقالات
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </div>
 

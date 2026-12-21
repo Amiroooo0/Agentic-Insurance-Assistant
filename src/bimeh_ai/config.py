@@ -29,13 +29,21 @@ class Settings(BaseSettings):
 
     # Sovereign Local Inference (Ollama)
     ollama_host: str = Field(default="http://127.0.0.1:11434")
-    ollama_model: str = Field(default="qwen3.5:4b")
+    ollama_model: str = Field(default="qwen3.5-9b")
     ollama_reasoning_model: str = Field(default="qwen3.5-9b-q4_k_m")
-    ollama_vision_model: str = Field(default="qwen3.5:4b")
+    ollama_vision_model: str = Field(default="qwen2.5vl:7b")
     ollama_benchmark_model: str = Field(default="gemma3:4b-it-qat")
     ollama_num_ctx: int = Field(default=8192, ge=1024, le=32768)
     ollama_keep_alive: str = Field(default="30m")
     ollama_timeout_sec: int = Field(default=180, ge=10, le=600)
+
+    # Sodor-Yar Pre-Issuance Vehicle Card Engine
+    sodour_yar_max_image_width: int = Field(default=840, ge=320, le=2048)
+    sodour_yar_jpeg_quality: int = Field(default=85, ge=50, le=98)
+    sodour_yar_max_upload_mb: int = Field(default=10, ge=1, le=25)
+    sodour_yar_current_jalali_year: int = Field(default=1405, ge=1390, le=1450)
+    sodour_yar_max_discount_percent: int = Field(default=70, ge=0, le=100)
+    sodour_yar_discount_step_percent: int = Field(default=5, ge=1, le=20)
 
     # Retrieval (CPU-pinned by default so 100% of RTX 4050 6GB VRAM serves the LLM)
     embed_model: str = Field(default="intfloat/multilingual-e5-small")
@@ -51,8 +59,9 @@ class Settings(BaseSettings):
     api_host: str = Field(default="127.0.0.1")
     api_port: int = Field(default=8000)
     allowed_origins: str = Field(
-        default="http://localhost:5173,http://127.0.0.1:5173,https://kia8506.github.io"
+        default="http://localhost:5173,http://127.0.0.1:5173,https://shahriyarmoqimi.github.io,https://kia8506.github.io"
     )
+    gpu_label: str = Field(default="NVIDIA GeForce RTX 5060 Laptop GPU (8 GB VRAM)")
     demo_access_key: str = Field(default="")
     llm_rate_limit_per_min: int = Field(default=6, ge=1, le=120)
     llm_max_concurrent: int = Field(default=1, ge=1, le=4)

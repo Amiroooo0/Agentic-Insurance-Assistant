@@ -32,6 +32,39 @@ public sealed class BimehAiSidecarClient(HttpClient httpClient)
         resp.EnsureSuccessStatusCode();
         return await resp.Content.ReadFromJsonAsync<SodourYarResponse>(cancellationToken: ct);
     }
+
+    public async Task<SodorYarAuditResponse?> AuditVehicleCardImageAsync(
+        byte[] imageBytes,
+        string fileName,
+        string plateTwoDigits,
+        string plateLetter,
+        string plateThreeDigits,
+        string plateIranCode,
+        string declaredUsage,
+        int declaredModelYear,
+        string declaredVehicleType,
+        int declaredDiscountYears,
+        int declaredDiscountPercent,
+        bool hasPreviousPolicyTransfer = false,
+        CancellationToken ct = default)
+    {
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(imageBytes), "image", fileName);
+        form.Add(new StringContent(plateTwoDigits), "declared_plate_two_digits");
+        form.Add(new StringContent(plateLetter), "declared_plate_letter");
+        form.Add(new StringContent(plateThreeDigits), "declared_plate_three_digits");
+        form.Add(new StringContent(plateIranCode), "declared_plate_iran_code");
+        form.Add(new StringContent(declaredUsage), "declared_usage");
+        form.Add(new StringContent(declaredModelYear.ToString()), "declared_model_year");
+        form.Add(new StringContent(declaredVehicleType), "declared_vehicle_type");
+        form.Add(new StringContent(declaredDiscountYears.ToString()), "declared_discount_years");
+        form.Add(new StringContent(declaredDiscountPercent.ToString()), "declared_discount_percent");
+        form.Add(new StringContent(hasPreviousPolicyTransfer ? "true" : "false"), "has_previous_policy_transfer");
+
+        var resp = await httpClient.PostAsync("/api/v1/sodour-yar/audit", form, ct);
+        resp.EnsureSuccessStatusCode();
+        return await resp.Content.ReadFromJsonAsync<SodorYarAuditResponse>(cancellationToken: ct);
+    }
 }
 
 public sealed record HealthResponse(
@@ -57,7 +90,7 @@ public sealed record AgentAskResponse(
     [property: JsonPropertyName("confidence")] string Confidence,
     [property: JsonPropertyName("faq_question_fa")] string FaqQuestionFa,
     [property: JsonPropertyName("answer_fa")] string AnswerFa,
-    [property: JsonPropertyName("recommended_checkout_url")] string RecommendedCheckoutUrl,
+    [property: JsonPropertyName("recommended_cta_url")] string RecommendedCtaUrl,
     [property: JsonPropertyName("json_ld_valid")] bool JsonLdValid,
     [property: JsonPropertyName("latency_ms")] double LatencyMs
 );
@@ -105,4 +138,20 @@ public sealed record SodourYarIssueDto(
     [property: JsonPropertyName("severity")] string Severity,
     [property: JsonPropertyName("title_fa")] string TitleFa,
     [property: JsonPropertyName("detail_fa")] string DetailFa
+);
+
+public sealed record SodorYarDiscrepancyDto(
+    [property: JsonPropertyName("code")] string Code,
+    [property: JsonPropertyName("severity")] string Severity,
+    [property: JsonPropertyName("field")] string Field,
+    [property: JsonPropertyName("card_value")] string? CardValue,
+    [property: JsonPropertyName("declared_value")] string? DeclaredValue,
+    [property: JsonPropertyName("message")] string Message,
+    [property: JsonPropertyName("message_fa")] string MessageFa
+);
+
+public sealed record SodorYarAuditResponse(
+    [property: JsonPropertyName("verdict")] string Verdict,
+    [property: JsonPropertyName("model_used")] string ModelUsed,
+    [property: JsonPropertyName("discrepancies")] List<SodorYarDiscrepancyDto> Discrepancies
 );

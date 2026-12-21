@@ -1,13 +1,13 @@
-import { Cpu, Loader2, Send, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { BookOpen, Cpu, Loader2, PlugZap, Send, Sparkles, X } from "lucide-react";
+import { useMemo, useState } from "react";
 import { runBrowserAgent } from "../lib/browserEngine";
 import { toFaDigits } from "../lib/persian";
 import type { AgentResponse, LocalModelOption, StudioBundle } from "../types";
 import { TraceViewer } from "./TraceViewer";
 
 const FALLBACK_MODELS: LocalModelOption[] = [
-  { id: "qwen3.5:4b", label_fa: "Qwen 3.5 (4B)", badge_fa: "پیشنهادی • سریع", score_100: 98.2, p50_sec: 7.8, vram_note: "3.8 GB • 100% GPU", vision: true },
-  { id: "qwen3.5-9b-q4_k_m", label_fa: "Qwen 3.5 (9B Q4_K_M)", badge_fa: "دقیق‌ترین", score_100: 99.6, p50_sec: 22.8, vram_note: "5.9 GB • CPU/GPU", vision: false },
+  { id: "qwen3.5-9b", label_fa: "Qwen 3.5 (9B)", badge_fa: "فعال روی RTX 5060", score_100: 99.6, p50_sec: 12.0, vram_note: "5.3 GB • 100% GPU", vision: false },
+  { id: "qwen3.5:4b", label_fa: "Qwen 3.5 (4B)", badge_fa: "سریع • سبک", score_100: 98.2, p50_sec: 7.8, vram_note: "3.8 GB • 100% GPU", vision: true },
   { id: "gemma3:4b-it-qat", label_fa: "Gemma 3 (4B QAT)", badge_fa: "چالشگر Google", score_100: 93.2, p50_sec: 9.4, vram_note: "4.9 GB • CPU/GPU", vision: true },
 ];
 
@@ -25,31 +25,50 @@ export function PlaygroundTab({
   bundle,
   sidecarUrl,
   sidecarConnected,
+  gpuLabel,
   demoKey,
   availableModels,
   selectedModel,
   onSelectModel,
+  onOpenConnect,
   onDisconnected,
   onToast,
 }: {
   bundle: StudioBundle;
   sidecarUrl: string;
   sidecarConnected: boolean;
+  gpuLabel: string;
   demoKey: string;
   availableModels: LocalModelOption[];
   selectedModel: string;
   onSelectModel: (id: string) => void;
+  onOpenConnect: () => void;
   onDisconnected: () => void;
   onToast: (msg: string) => void;
 }) {
   const modelChoices = availableModels.length > 0 ? availableModels : FALLBACK_MODELS;
   const activeChoice = modelChoices.find((m) => m.id === selectedModel) ?? modelChoices[0];
+  const shortGpu = gpuLabel ? gpuLabel.replace("NVIDIA GeForce ", "").replace(" Laptop GPU", "") : "GPU بومی";
+
   const [query, setQuery] = useState(QUICK_PROMPTS[0]);
-  const [refDate, setRefDate] = useState(bundle.meta.generated_at_jalali || "1405/09/29");
+  const [articleFilter, setArticleFilter] = useState("");
+  const [selectedArticleTitle, setSelectedArticleTitle] = useState("");
+  const [refDate, setRefDate] = useState(bundle.meta.generated_at_jalali || "1405/09/30");
   const [loading, setLoading] = useState(false);
   const [response, setResponse] = useState<AgentResponse>(() =>
-    runBrowserAgent(QUICK_PROMPTS[0], bundle.compact_articles, bundle.meta.generated_at_jalali || "1405/09/29", bundle.meta.generated_at_iso || "2026-12-20"),
+    runBrowserAgent(
+      QUICK_PROMPTS[0],
+      bundle.compact_articles,
+      bundle.meta.generated_at_jalali || "1405/09/30",
+      bundle.meta.generated_at_iso || "2026-12-21",
+    ),
   );
+
+  const filteredArticles = useMemo(() => {
+    const f = articleFilter.trim().toLowerCase();
+    if (!f) return bundle.compact_articles.slice(0, 40);
+    return bundle.compact_articles.filter((a) => a.title.toLowerCase().includes(f)).slice(0, 40);
+  }, [bundle.compact_articles, articleFilter]);
 
   async function handleRun(inputText?: string) {
     const q = (inputText ?? query).trim();
@@ -63,9 +82,10 @@ export function PlaygroundTab({
         const res = await fetch(`${sidecarUrl.replace(/\/$/, "")}/api/v1/ask`, {
           method: "POST",
           headers,
-          signal: AbortSignal.timeout(150000),
+          signal: AbortSignal.timeout(180000),
           body: JSON.stringify({
             query: q,
+            article_title: selectedArticleTitle,
             reference_jalali: refDate,
             use_llm: true,
             retrieval_mode: "hybrid",
@@ -80,23 +100,20 @@ export function PlaygroundTab({
           } catch {
             // keep HTTP code
           }
-          if (res.status === 401 || res.status === 429 || res.status === 503 || res.status === 400) {
-            const fallback = runBrowserAgent(q, bundle.compact_articles, refDate, bundle.meta.generated_at_iso);
-            setResponse(fallback);
-            onToast(`${detail} — پاسخ موقتاً با موتور مرورگر تولید شد.`);
-            return;
-          }
-          throw new Error(detail);
+          const fallback = runBrowserAgent(q, bundle.compact_articles, refDate, bundle.meta.generated_at_iso, selectedArticleTitle);
+          setResponse(fallback);
+          onToast(`${detail} — پاسخ موقتاً با موتور مرورگر تولید شد.`);
+          return;
         }
         const data: AgentResponse = await res.json();
         setResponse(data);
-        onToast(`پاسخ با مدل زنده ${data.model_used || selectedModel} روی RTX 4050 تولید شد.`);
+        onToast(`پاسخ با مدل زنده ${data.model_used || selectedModel} روی ${shortGpu} تولید شد.`);
       } else {
-        const res = runBrowserAgent(q, bundle.compact_articles, refDate, bundle.meta.generated_at_iso);
+        const res = runBrowserAgent(q, bundle.compact_articles, refDate, bundle.meta.generated_at_iso, selectedArticleTitle);
         setResponse(res);
       }
     } catch {
-      const fallback = runBrowserAgent(q, bundle.compact_articles, refDate, bundle.meta.generated_at_iso);
+      const fallback = runBrowserAgent(q, bundle.compact_articles, refDate, bundle.meta.generated_at_iso, selectedArticleTitle);
       setResponse(fallback);
       if (sidecarConnected) onDisconnected();
       onToast("ارتباط با سرور GPU برقرار نشد؛ پاسخ با موتور زنده مرورگر اجرا شد.");
@@ -112,40 +129,50 @@ export function PlaygroundTab({
           <div>
             <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
               <Sparkles className="h-5 w-5 text-brand-700 dark:text-blue-400" />
-              مشاور زنده چندعاملی (قابل تست آزاد روی GitHub Pages)
+              پرسش از مقالات و مشاور زنده چندعاملی
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
               {sidecarConnected
-                ? `متصل به سرور زنده بومی (${sidecarUrl}) با LangGraph + Ollama`
-                : "اجرای کاملاً زنده در مرورگر شما (PII Guard + BM25 + ابزار محاسبه قطعی) — برای LLM زنده از نوار بالا به localhost:8000 وصل شوید."}
+                ? `متصل به سرور زنده بومی (${sidecarUrl}) روی ${shortGpu} با LangGraph + Ollama`
+                : "حالت زنده مرورگر (PII Guard + BM25 + ابزار محاسبه قطعی) — برای پاسخ‌دهی با LLM روی GPU لپ‌تاپ متصل شوید."}
             </p>
           </div>
-          <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-            تاریخ مبنا:
-            <select
-              value={refDate}
-              onChange={(e) => setRefDate(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium dark:border-slate-700 dark:bg-slate-800"
-            >
-              <option value="1405/09/25">۱۴۰۵/۰۹/۲۵ (بخشودگی فعال)</option>
-              <option value="1405/09/29">۱۴۰۵/۰۹/۲۹ (امروز — ۱ روز مانده)</option>
-              <option value="1405/09/30">۱۴۰۵/۰۹/۳۰ (روز آخر)</option>
-              <option value="1405/10/01">۱۴۰۵/۱۰/۰۱ (منقضی‌شده)</option>
-              <option value="1406/01/01">۱۴۰۶/۰۱/۰۱ (افق ۱۴۰۶)</option>
-            </select>
-          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            {!sidecarConnected && (
+              <button
+                type="button"
+                onClick={onOpenConnect}
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
+              >
+                <PlugZap className="h-3 w-3" /> اتصال به GPU لپ‌تاپ
+              </button>
+            )}
+            <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+              تاریخ مبنا:
+              <select
+                value={refDate}
+                onChange={(e) => setRefDate(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium dark:border-slate-700 dark:bg-slate-800"
+              >
+                <option value="1405/09/25">۱۴۰۵/۰۹/۲۵ (بخشودگی فعال)</option>
+                <option value="1405/09/30">۱۴۰۵/۰۹/۳۰ (روز پایانی)</option>
+                <option value="1405/10/01">۱۴۰۵/۱۰/۰۱ (منقضی‌شده)</option>
+                <option value="1406/01/01">۱۴۰۶/۰۱/۰۱ (افق ۱۴۰۶)</option>
+              </select>
+            </label>
+          </div>
         </div>
 
-        {/* Interactive Model Selector (live when connected to laptop RTX 4050) */}
+        {/* Interactive Model Selector */}
         <div className="mb-4 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/60">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <span className="flex items-center gap-1.5 font-bold text-slate-700 dark:text-slate-200">
               <Cpu className="h-3.5 w-3.5 text-brand-700 dark:text-blue-400" />
-              {sidecarConnected ? "انتخاب مدل زنده روی RTX 4050" : "مدل‌های پشتیبانی‌شده سرور GPU (پس از اتصال فعال می‌شود)"}
+              {sidecarConnected ? `انتخاب مدل زنده روی ${shortGpu}` : "مدل‌های پشتیبانی‌شده سرور GPU (پس از اتصال فعال می‌شود)"}
             </span>
             {sidecarConnected && (
               <span className="text-emerald-700 dark:text-emerald-400">
-                مدل انتخاب‌شده: <bdi className="font-mono font-bold">{selectedModel}</bdi>
+                مدل فعال: <bdi className="font-mono font-bold">{selectedModel}</bdi>
               </span>
             )}
           </div>
@@ -179,7 +206,11 @@ export function PlaygroundTab({
                     </span>
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[10px] text-slate-500 dark:text-slate-400">
-                    <span>امتیاز: <strong className="text-emerald-700 dark:text-emerald-400">{toFaDigits(m.score_100)}</strong></span>
+                    {m.score_100 > 0 && (
+                      <span>
+                        امتیاز: <strong className="text-emerald-700 dark:text-emerald-400">{toFaDigits(m.score_100)}</strong>
+                      </span>
+                    )}
                     <span>P50: ~{toFaDigits(m.p50_sec)}s</span>
                     <span className="ltr-box font-mono">{m.vram_note}</span>
                   </div>
@@ -189,17 +220,56 @@ export function PlaygroundTab({
           </div>
         </div>
 
+        {/* Optional Article Context Selector */}
+        <div className="mb-4 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/60">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span className="flex items-center gap-1.5 font-bold text-slate-700 dark:text-slate-200">
+              <BookOpen className="h-3.5 w-3.5 text-brand-700 dark:text-blue-400" />
+              تمرکز روی یک مقاله مشخص (اختیاری — از میان {toFaDigits(bundle.compact_articles.length)} مقاله)
+            </span>
+            {selectedArticleTitle && (
+              <button
+                type="button"
+                onClick={() => setSelectedArticleTitle("")}
+                className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 hover:bg-rose-100 dark:bg-rose-950/50 dark:text-rose-300"
+              >
+                <X className="h-3 w-3" /> حذف فیلتر مقاله
+              </button>
+            )}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <input
+              value={articleFilter}
+              onChange={(e) => setArticleFilter(e.target.value)}
+              placeholder="جستجو در عنوان مقالات (مثلاً: ثالث، موتورسیکلت، درمان)..."
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+            />
+            <select
+              value={selectedArticleTitle}
+              onChange={(e) => setSelectedArticleTitle(e.target.value)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+            >
+              <option value="">همه مقالات (جستجوی خودکار در کل پایگاه دانش)</option>
+              {filteredArticles.map((a) => (
+                <option key={a.id} value={a.title}>
+                  {a.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            handleRun();
+            void handleRun();
           }}
           className="flex flex-col gap-3 sm:flex-row"
         >
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="هر پرسش بیمه‌ای، ترکیبی، حاوی کد ملی یا تلاش تزریق دستور را امتحان کنید..."
+            placeholder="هر پرسش درباره مقالات بیمه، جریمه دیرکرد، کد ملی (PII) یا تلاش تزریق دستور را بپرسید..."
             className="flex-1 rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:border-slate-700 dark:bg-slate-950"
           />
           <button type="submit" disabled={loading} className="btn-primary shrink-0 px-6">
@@ -210,24 +280,28 @@ export function PlaygroundTab({
 
         {loading && sidecarConnected && (
           <div className="mt-3 flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-2 text-xs text-blue-800 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
-            <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
             <span>
-              در حال پردازش زنده با <bdi className="font-mono font-bold">{selectedModel}</bdi> روی RTX 4050 (میانگین زمان پاسخ: ~{toFaDigits(activeChoice.p50_sec)} ثانیه)...
+              در حال پردازش زنده با <bdi className="font-mono font-bold">{selectedModel}</bdi> روی {shortGpu} (میانگین زمان پاسخ: ~{toFaDigits(activeChoice.p50_sec)} ثانیه)...
             </span>
           </div>
         )}
 
         <div className="mt-3 flex flex-wrap gap-2">
-          {QUICK_PROMPTS.map((qp) => (
-            <button
-              key={qp}
-              type="button"
-              onClick={() => handleRun(qp)}
-              className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] text-slate-700 transition hover:border-brand-500 hover:bg-brand-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-            >
-              {qp.length > 48 ? qp.slice(0, 48) + "..." : qp}
-            </button>
-          ))}
+          {QUICK_PROMPTS.map((qp) => {
+            const isAscii = /^[A-Za-z]/.test(qp);
+            return (
+              <button
+                key={qp}
+                type="button"
+                dir={isAscii ? "ltr" : "rtl"}
+                onClick={() => void handleRun(qp)}
+                className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] text-slate-700 transition hover:border-brand-500 hover:bg-brand-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+              >
+                {qp.length > 48 ? qp.slice(0, 48) + "..." : qp}
+              </button>
+            );
+          })}
         </div>
       </div>
 

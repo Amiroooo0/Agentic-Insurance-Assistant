@@ -8,8 +8,13 @@ import type {
   AgentResponse,
   AuditFinding,
   CompactArticle,
+  DeclaredPolicyForm,
+  ExtractedVehicleCard,
   InstallmentPlan,
   PenaltyResult,
+  PlateParts,
+  SodorYarAuditResponse,
+  SodorYarDiscrepancy,
   TraceEvent,
   VehicleCardFields,
 } from "../types";
@@ -197,6 +202,7 @@ export function runBrowserAgent(
   articles: CompactArticle[],
   referenceJalali = "1405/09/29",
   referenceIso = "2026-12-20",
+  articleTitle = "",
 ): AgentResponse {
   const tStart = performance.now();
   const trace: TraceEvent[] = [];
@@ -256,12 +262,17 @@ export function runBrowserAgent(
 
   // 3. Retrieval across full crawled corpus (client-side BM25 lexical scoring)
   const qTokens = tokenize(normQ);
+  const pinnedNorm = normalizeFa(articleTitle).toLowerCase();
   const scored = articles
-    .filter((a) => dom === "general" || a.domain_scope === dom || a.domain_scope === "general")
+    .filter((a) => {
+      if (pinnedNorm && normalizeFa(a.title).toLowerCase().includes(pinnedNorm)) return true;
+      return dom === "general" || a.domain_scope === dom || a.domain_scope === "general";
+    })
     .map((a) => {
       const titleTokens = new Set(tokenize(a.title));
       const kwSet = new Set(a.keywords.map((k) => normalizeFa(k).toLowerCase()));
       let s = 0;
+      if (pinnedNorm && normalizeFa(a.title).toLowerCase().includes(pinnedNorm)) s += 8.0;
       for (const tok of qTokens) {
         if (titleTokens.has(tok)) s += 3.0;
         else if (kwSet.has(tok)) s += 1.4;
@@ -276,13 +287,14 @@ export function runBrowserAgent(
     .slice(0, 3);
 
   const toolOutputs: AgentResponse["tool_outputs"] = {};
+  const refYear = Number(toEnDigits(referenceJalali).split("/")[0]) || 1405;
   if (isAmnesty && (dom === "car_thirdparty" || dom === "motorcycle")) {
     const mYr = normQ.match(/سال\s*(13[89]\d|140[0-5]|9\d|8\d)/);
     let days = 365;
     if (mYr) {
       const ry = Number(mYr[1]);
       const fullY = ry < 100 ? (ry >= 70 ? 1300 + ry : 1400 + ry) : ry;
-      days = Math.max(30, (1405 - fullY) * 365);
+      days = Math.max(30, (refYear - fullY) * 365);
     } else if (/2\.5\s*سال|دو نیم سال|دونیم سال/.test(normQ)) days = 912;
     else if (/دو سال|2 سال/.test(normQ)) days = 730;
     const vCls =
@@ -692,7 +704,8 @@ export function validateVehicleCardClient(fields: VehicleCardFields, referenceJa
     });
   }
   const yr = Number(toEnDigits(fields.production_year_jalali || ""));
-  if (yr && (yr > 1406 || yr < 1350)) {
+  const curYr = Number(toEnDigits(referenceJalali).split("/")[0]) || 1405;
+  if (yr && (yr > curYr + 1 || yr < 1350)) {
     issues.push({
       code: "impossible_production_year",
       severity: "critical",
@@ -726,4 +739,429 @@ export function validateVehicleCardClient(fields: VehicleCardFields, referenceJa
     status: hasCrit ? ("blocked_contradiction" as const) : issues.length ? ("hold_for_review" as const) : ("ready_for_issuance" as const),
     issues,
   };
+}
+
+// === Sodor-Yar v2 Client-Side Mirror of the 9 Deterministic Pre-Issuance Rules ===
+
+const SY_DISCREPANCY_EN: Record<string, string> = {
+  UNREADABLE_IMAGE: "Vehicle card image is unreadable or core fields could not be extracted; route to human review.",
+  UNREADABLE_PLATE: "License plate could not be fully extracted from the vehicle card; route to human review.",
+  ERR_DECLARED_PLATE_FORMAT: "Declared license plate does not match standard Iranian plate format.",
+  ERR_PLATE_MISMATCH: "License plate on the vehicle card does not match the declared plate.",
+  ERR_USAGE_MISMATCH: "Vehicle usage on the card conflicts with the declared policy usage.",
+  ERR_PLATE_USAGE_CONFLICT: "Restricted license plate category conflicts with the declared policy usage.",
+  ERR_VEHICLE_CLASS_CONFLICT: "Vehicle type on the card does not match the declared vehicle type.",
+  ERR_YEAR_MISMATCH: "Model year on the vehicle card does not match the declared model year.",
+  ERR_DISCOUNT_EXCEEDS_AGE: "Declared no-claim discount years exceed plausible vehicle age without a policy transfer.",
+  ERR_DISCOUNT_TRANSFER_VERIFY: "Declared discount years exceed vehicle age with transfer flagged; verify transfer documents.",
+  ERR_DISCOUNT_PERCENT_TABLE: "Declared discount percentage is inconsistent with the standard 5%-per-year schedule (capped at 70%).",
+  ERR_VIN_FORMAT: "Extracted VIN fails the 17-character standard format check (excluding I, O, Q).",
+};
+
+const SY_DISCREPANCY_FA: Record<string, string> = {
+  UNREADABLE_IMAGE: "تصویر کارت خودرو ناخوانا است یا فیلدهای اصلی قابل استخراج نبودند؛ پرونده باید توسط کارشناس بررسی شود.",
+  UNREADABLE_PLATE: "پلاک خودرو از روی تصویر کارت به‌صورت کامل استخراج نشد؛ نیاز به بازبینی انسانی است.",
+  ERR_DECLARED_PLATE_FORMAT: "پلاک اعلام‌شده در فرم با قالب استاندارد ۴بخشی پلاک ایران مطابقت ندارد.",
+  ERR_PLATE_MISMATCH: "پلاک ثبت‌شده روی کارت خودرو با پلاک اعلام‌شده توسط متقاضی مغایرت دارد.",
+  ERR_USAGE_MISMATCH: "کاربری درج‌شده روی کارت خودرو با کاربری اعلام‌شده در فرم صدور تعارض دارد.",
+  ERR_PLATE_USAGE_CONFLICT: "رده پلاک محدودشده (تاکسی/عمومی/کشاورزی/دولتی) با کاربری اعلام‌شده مغایر است (حتی در صورت مخدوش‌بودن فیلد کاربری).",
+  ERR_VEHICLE_CLASS_CONFLICT: "نوع/کلاس خودرو روی کارت با نوع خودروی اعلام‌شده مطابقت ندارد.",
+  ERR_YEAR_MISMATCH: "مدل (سال ساخت) روی کارت خودرو با سال ساخت اعلام‌شده متفاوت است.",
+  ERR_DISCOUNT_EXCEEDS_AGE: "سنوات تخفیف عدم خسارت اعلام‌شده از سن منطقی خودرو بیشتر است و انتقال تخفیف هم ثبت نشده است.",
+  ERR_DISCOUNT_TRANSFER_VERIFY: "سنوات تخفیف از سن خودرو بیشتر است اما انتقال تخفیف اعلام شده؛ نیاز به بررسی مدارک انتقال (HITL).",
+  ERR_DISCOUNT_PERCENT_TABLE: "درصد تخفیف عدم خسارت با جدول استاندارد ۵٪ به‌ازای هر سال (سقف ۷۰٪) هم‌خوانی ندارد.",
+  ERR_VIN_FORMAT: "شناسه VIN استخراج‌شده با استاندارد ۱۷ نویسه‌ای بدون حروف ممنوعه I، O و Q مطابقت ندارد.",
+};
+
+const PLATE_LETTER_CAT: Record<string, string> = {
+  ت: "taxi",
+  ع: "public",
+  ک: "agricultural",
+  الف: "government",
+};
+
+function normPlateLetter(letter: string | null | undefined): string | null {
+  const cleaned = normalizeFa(letter || "").replace(/\s+/g, "");
+  if (!cleaned) return null;
+  return cleaned === "الف" || cleaned === "ا" ? "الف" : cleaned;
+}
+
+function cleanDigitsLen(val: string | null | undefined, expectedLen: number): string | null {
+  if (!val) return null;
+  const digits = toEnDigits(String(val)).replace(/\D/g, "");
+  return digits.length === expectedLen ? digits : null;
+}
+
+export function normalizePlateClient(raw: PlateParts): PlateParts {
+  return {
+    two_digits: cleanDigitsLen(raw.two_digits, 2),
+    letter: normPlateLetter(raw.letter),
+    three_digits: cleanDigitsLen(raw.three_digits, 3),
+    iran_code: cleanDigitsLen(raw.iran_code, 2),
+  };
+}
+
+function isPlateComplete(p: PlateParts): boolean {
+  return Boolean(p.two_digits && p.letter && p.three_digits && p.iran_code);
+}
+
+function fmtPlate(p: PlateParts): string | null {
+  return isPlateComplete(p) ? `${p.two_digits}-${p.letter}-${p.three_digits}-IR${p.iran_code}` : null;
+}
+
+function fmtPlateRaw(p: PlateParts): string {
+  return `${p.two_digits || ""}-${p.letter || ""}-${p.three_digits || ""}-IR${p.iran_code || ""}`;
+}
+
+export function normalizeUsageClient(raw: string | null | undefined): string | null {
+  const t = normalizeFa(raw || "").toLowerCase();
+  if (!t || ["null", "none", "unknown", "نامشخص", "مخدوش"].includes(t)) return null;
+  if (t.includes("تاکسی") || t.includes("taxi")) return "taxi";
+  if (t.includes("باری") || t.includes("بارکش") || t.includes("cargo")) return "cargo";
+  if (t.includes("کشاورزی") || t.includes("تراکتور") || t.includes("agri")) return "agricultural";
+  if (t.includes("آموزش") || t.includes("training")) return "training";
+  if (t.includes("دولتی") || t.includes("gov")) return "government";
+  if (t.includes("عمومی") || t.includes("کرایه") || t.includes("public")) return "public";
+  if (t.includes("شخصی") || t.includes("personal") || t.includes("private")) return "personal";
+  return t;
+}
+
+export function normalizeVehicleTypeClient(raw: string | null | undefined): string | null {
+  const t = normalizeFa(raw || "").toLowerCase();
+  if (!t || ["null", "none", "unknown", "نامشخص"].includes(t)) return null;
+  if (t.includes("وانت") || t.includes("pickup")) return "pickup";
+  if (t.includes("کامیونت") || t.includes("کامیون") || t.includes("truck")) return "truck";
+  if (t.includes("موتور") || t.includes("motor")) return "motorcycle";
+  if (t.includes("مینی") || t.includes("minibus")) return "minibus";
+  if (t.includes("اتوبوس") || t.includes("bus")) return "bus";
+  if (t.includes("سواری") || t.includes("sedan") || t.includes("hatchback") || t.includes("suv")) return "sedan";
+  return t;
+}
+
+export function evaluatePreIssuanceClient(
+  cardInput: ExtractedVehicleCard,
+  form: DeclaredPolicyForm,
+  currentJalaliYear = 1405,
+): SodorYarAuditResponse {
+  const t0 = performance.now();
+  const card: ExtractedVehicleCard = {
+    ...cardInput,
+    plate: normalizePlateClient(cardInput.plate),
+    usage: normalizeUsageClient(cardInput.usage),
+    vehicle_type: normalizeVehicleTypeClient(cardInput.vehicle_type),
+    vin: cardInput.vin ? toEnDigits(cardInput.vin).replace(/[^A-Za-z0-9]/g, "").toUpperCase() || null : null,
+  };
+  const issues: SodorYarDiscrepancy[] = [];
+  const push = (code: string, severity: SodorYarDiscrepancy["severity"], field: string, card_value?: string | null, declared_value?: string | null) => {
+    issues.push({
+      code,
+      severity,
+      field,
+      card_value: card_value ?? null,
+      declared_value: declared_value ?? null,
+      message: SY_DISCREPANCY_EN[code] || code,
+      message_fa: SY_DISCREPANCY_FA[code] || code,
+    });
+  };
+
+  if (!card.is_readable || (!isPlateComplete(card.plate) && card.model_year === null)) {
+    push("UNREADABLE_IMAGE", "HIGH", "image");
+    const ms = Math.round((performance.now() - t0) * 100) / 100;
+    return {
+      verdict: "FLAG_FOR_REVIEW",
+      extracted_card: card,
+      discrepancies: issues,
+      timing: { preprocess_ms: 0, vlm_ms: 0, rules_ms: ms, total_ms: ms },
+      model_used: "browser-deterministic-9-rules",
+      mode: "deterministic_fields",
+      reference_jalali_year: currentJalaliYear,
+      fanavaran_ready_payload: {
+        schemaVersion: "2.0",
+        source: "sodor-yar-browser",
+        targetSystem: "fanavaran_pre_issuance_gate",
+        canAutoProceed: false,
+        verdict: "FLAG_FOR_REVIEW",
+        riskFlags: issues.map((i) => i.code),
+        referenceJalaliYear: currentJalaliYear,
+      },
+    };
+  }
+
+  const dUsage = normalizeUsageClient(form.declared_usage);
+  const dType = normalizeVehicleTypeClient(form.declared_vehicle_type);
+  const dPlate = normalizePlateClient(form.declared_plate);
+
+  if (!isPlateComplete(card.plate)) {
+    push("UNREADABLE_PLATE", "HIGH", "plate", null, fmtPlate(dPlate) || fmtPlateRaw(form.declared_plate));
+  } else if (!isPlateComplete(dPlate)) {
+    push("ERR_DECLARED_PLATE_FORMAT", "HIGH", "plate", fmtPlate(card.plate), fmtPlateRaw(form.declared_plate));
+  } else if (
+    card.plate.two_digits !== dPlate.two_digits ||
+    card.plate.letter !== dPlate.letter ||
+    card.plate.three_digits !== dPlate.three_digits ||
+    card.plate.iran_code !== dPlate.iran_code
+  ) {
+    push("ERR_PLATE_MISMATCH", "CRITICAL", "plate", fmtPlate(card.plate), fmtPlate(dPlate));
+  }
+
+  if (card.usage && dUsage && card.usage !== dUsage) {
+    push("ERR_USAGE_MISMATCH", "CRITICAL", "usage", card.usage, dUsage);
+  }
+
+  const plateCat = card.plate.letter ? PLATE_LETTER_CAT[card.plate.letter] : null;
+  if (plateCat && dUsage) {
+    const conflicts =
+      (plateCat === "taxi" && dUsage !== "taxi") ||
+      (plateCat === "public" && dUsage === "personal") ||
+      (plateCat === "agricultural" && dUsage !== "agricultural" && dUsage !== "cargo") ||
+      (plateCat === "government" && dUsage !== "government");
+    if (conflicts) {
+      push("ERR_PLATE_USAGE_CONFLICT", "CRITICAL", "plate.category", plateCat, dUsage);
+    }
+  }
+
+  if (card.vehicle_type && dType && card.vehicle_type !== dType) {
+    push("ERR_VEHICLE_CLASS_CONFLICT", "CRITICAL", "vehicle_type", card.vehicle_type, dType);
+  }
+
+  if (card.model_year !== null && card.model_year !== form.declared_model_year) {
+    push("ERR_YEAR_MISMATCH", "HIGH", "model_year", String(card.model_year), String(form.declared_model_year));
+  }
+
+  if (card.model_year !== null) {
+    const age = Math.max(0, currentJalaliYear - card.model_year);
+    const maxYears = age + 1;
+    if (form.declared_discount_years > maxYears) {
+      const ctx = `model_year=${card.model_year},max_years=${maxYears}`;
+      if (form.has_previous_policy_transfer) {
+        push("ERR_DISCOUNT_TRANSFER_VERIFY", "MEDIUM", "declared_discount_years", ctx, `years=${form.declared_discount_years},transfer=true`);
+      } else {
+        push("ERR_DISCOUNT_EXCEEDS_AGE", "CRITICAL", "declared_discount_years", ctx, `years=${form.declared_discount_years},transfer=false`);
+      }
+    }
+  }
+
+  const expectedPct = Math.min(70, form.declared_discount_years * 5);
+  if (form.declared_discount_percent > 70 || form.declared_discount_percent !== expectedPct) {
+    push("ERR_DISCOUNT_PERCENT_TABLE", "HIGH", "declared_discount_percent", `expected=${expectedPct}%`, `${form.declared_discount_percent}%`);
+  }
+
+  if (card.vin && !/^[A-HJ-NPR-Z0-9]{17}$/.test(card.vin)) {
+    push("ERR_VIN_FORMAT", "LOW", "vin", card.vin, "17_alnum_no_IOQ");
+  }
+
+  const verdict: SodorYarAuditResponse["verdict"] = issues.some((i) => i.severity === "CRITICAL")
+    ? "REJECT"
+    : issues.length
+      ? "FLAG_FOR_REVIEW"
+      : "PASS";
+  const ms = Math.round((performance.now() - t0) * 100) / 100;
+
+  return {
+    verdict,
+    extracted_card: card,
+    discrepancies: issues,
+    timing: { preprocess_ms: 0, vlm_ms: 0, rules_ms: ms, total_ms: ms },
+    model_used: "browser-deterministic-9-rules",
+    mode: "deterministic_fields",
+    reference_jalali_year: currentJalaliYear,
+    fanavaran_ready_payload: {
+      schemaVersion: "2.0",
+      source: "sodor-yar-browser",
+      targetSystem: "fanavaran_pre_issuance_gate",
+      canAutoProceed: verdict === "PASS",
+      verdict,
+      vehicle: {
+        isReadable: card.is_readable,
+        plate: fmtPlate(card.plate) || fmtPlateRaw(card.plate),
+        plateParts: card.plate,
+        vehicleType: card.vehicle_type,
+        brandModel: card.brand_model,
+        usage: card.usage,
+        modelYearJalali: card.model_year,
+        color: card.color,
+        vin: card.vin,
+        engineNumber: card.engine_number,
+        chassisNumber: card.chassis_number,
+      },
+      riskFlags: issues.map((i) => i.code),
+      referenceJalaliYear: currentJalaliYear,
+    },
+  };
+}
+
+/** Offline HTML5 Canvas renderer so the Synthetic Card Generator works even when the GPU sidecar is offline. */
+export async function renderSyntheticCardCanvasBlob(card: {
+  plate: PlateParts;
+  vehicle_type: string;
+  brand_model: string;
+  usage: string;
+  model_year: number;
+  color: string;
+  vin: string;
+  engine_number: string;
+  chassis_number: string;
+  occlude_usage: boolean;
+  heavy_blur: boolean;
+}): Promise<Blob> {
+  const W = 1000;
+  const H = 630;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d")!;
+
+  const drawRounded = (x: number, y: number, w: number, h: number, r: number) => {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+  };
+
+  ctx.fillStyle = "#f4f7fb";
+  ctx.fillRect(0, 0, W, H);
+
+  drawRounded(18, 18, W - 36, H - 36, 22);
+  ctx.fillStyle = "#ffffff";
+  ctx.fill();
+  ctx.strokeStyle = "#2d5f9b";
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  drawRounded(18, 18, W - 36, 90, 22);
+  ctx.fillStyle = "#1c4e8a";
+  ctx.fill();
+  ctx.fillRect(18, 80, W - 36, 28);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 30px Vazirmatn, sans-serif";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  ctx.direction = "rtl";
+  ctx.fillText("کارت مشخصات خودرو (نمونه آزمایشی)", W - 45, 58);
+
+  ctx.direction = "ltr";
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#d2e4fa";
+  ctx.font = "18px sans-serif";
+  ctx.fillText("SYNTHETIC TEST CARD - NO REAL PII", 45, 62);
+
+  // Plate
+  const px = 48;
+  const py = 132;
+  const pw = 390;
+  const ph = 86;
+  const letter = normPlateLetter(card.plate.letter) || "ب";
+  const plateBg = ["ت", "ع", "ک"].includes(letter) ? "#f5c823" : letter === "الف" ? "#be1e2d" : "#ffffff";
+  const plateFg = letter === "الف" ? "#ffffff" : "#0f0f0f";
+
+  drawRounded(px, py, pw, ph, 8);
+  ctx.fillStyle = plateBg;
+  ctx.fill();
+  ctx.strokeStyle = "#191919";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  const stripW = Math.round(pw * 0.12);
+  ctx.fillStyle = "#1441a5";
+  ctx.fillRect(px + 2, py + 2, stripW, ph - 4);
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "center";
+  ctx.font = "bold 13px sans-serif";
+  ctx.fillText("IR", px + stripW / 2, py + ph - 16);
+
+  const iranX = px + Math.round(pw * 0.76);
+  ctx.strokeStyle = "#191919";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(iranX, py + 2);
+  ctx.lineTo(iranX, py + ph - 2);
+  ctx.stroke();
+
+  const mainLeft = px + stripW;
+  const mainW = iranX - mainLeft;
+  const cy = py + ph / 2;
+  ctx.fillStyle = plateFg;
+  ctx.font = "bold 34px Vazirmatn, sans-serif";
+  ctx.fillText(toEnDigits(card.plate.two_digits || "00"), mainLeft + mainW * 0.18, cy + 2);
+  ctx.direction = "rtl";
+  ctx.fillText(letter, mainLeft + mainW * 0.44, cy + 2);
+  ctx.direction = "ltr";
+  ctx.fillText(toEnDigits(card.plate.three_digits || "000"), mainLeft + mainW * 0.76, cy + 2);
+
+  const iranCx = iranX + (px + pw - iranX) / 2;
+  ctx.font = "bold 15px Vazirmatn, sans-serif";
+  ctx.direction = "rtl";
+  ctx.fillText("ایران", iranCx, py + 19);
+  ctx.direction = "ltr";
+  ctx.font = "bold 32px Vazirmatn, sans-serif";
+  ctx.fillText(toEnDigits(card.plate.iran_code || "00"), iranCx, py + ph - 24);
+
+  // Right spec rows
+  const rows: Array<[string, string]> = [
+    ["نوع خودرو:", card.vehicle_type || "سواری"],
+    ["سیستم / تیپ:", card.brand_model || "نامشخص"],
+    ["کاربری:", card.usage || "نامشخص"],
+    ["مدل (سال ساخت):", String(card.model_year)],
+    ["رنگ:", card.color || "نامشخص"],
+  ];
+  let ry = 148;
+  let usageBox: [number, number, number, number] | null = null;
+  for (const [lbl, val] of rows) {
+    ctx.direction = "rtl";
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#465262";
+    ctx.font = "bold 22px Vazirmatn, sans-serif";
+    ctx.fillText(lbl, W - 48, ry);
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "24px Vazirmatn, sans-serif";
+    ctx.direction = /^\d+$/.test(val) ? "ltr" : "rtl";
+    ctx.fillText(val, W - 255, ry);
+    if (lbl === "کاربری:") usageBox = [W - 430, ry - 22, 195, 44];
+    ry += 62;
+  }
+
+  // Bottom strip
+  ctx.direction = "ltr";
+  ctx.textAlign = "left";
+  ctx.strokeStyle = "#d7e0eb";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(45, 468);
+  ctx.lineTo(W - 45, 468);
+  ctx.stroke();
+
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "bold 22px monospace";
+  ctx.fillText(`VIN: ${card.vin.toUpperCase()}`, 48, 505);
+  ctx.fillStyle = "#374151";
+  ctx.font = "18px monospace";
+  ctx.fillText(`ENGINE NO: ${card.engine_number}`, 48, 548);
+  ctx.fillText(`CHASSIS NO: ${card.chassis_number.toUpperCase()}`, 520, 548);
+
+  if (card.occlude_usage && usageBox) {
+    drawRounded(usageBox[0], usageBox[1], usageBox[2], usageBox[3], 6);
+    ctx.fillStyle = "#cdd2da";
+    ctx.fill();
+    ctx.strokeStyle = "#afb4be";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  if (card.heavy_blur) {
+    const out = document.createElement("canvas");
+    out.width = W;
+    out.height = H;
+    const octx = out.getContext("2d")!;
+    octx.filter = "blur(11px)";
+    octx.drawImage(canvas, 0, 0);
+    octx.filter = "none";
+    octx.fillStyle = "rgba(255,255,255,0.42)";
+    octx.fillRect(0, 0, W, H);
+    return new Promise((resolve, reject) =>
+      out.toBlob((b) => (b ? resolve(b) : reject(new Error("Canvas export failed"))), "image/jpeg", 0.92),
+    );
+  }
+
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Canvas export failed"))), "image/jpeg", 0.92),
+  );
 }
