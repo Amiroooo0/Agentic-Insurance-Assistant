@@ -1,4 +1,4 @@
-# Bimeh.com Sovereign Agentic Ops, GEO Studio & Sodor-Yar v2 (`v1.1.0`)
+# Sovereign Agentic Ops, GEO Studio & Sodor-Yar v2 (`v1.1.0`)
 
 A sovereign, local-first **Multi-Agent Insurance Operations, Temporal RAG, Autonomous Fact-Graph GEO Auditor, MCP Sidecar, and Sodor-Yar Pre-Issuance Vehicle Card Auditor** built exclusively from public `bimeh.com/mag` content and **100% synthetic** documents.
 
