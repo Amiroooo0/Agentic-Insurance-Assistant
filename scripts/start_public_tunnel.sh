@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Starts the hardened FastAPI Sidecar (Article Q&A + Sodor-Yar v2 VLM) AND exposes it
-# over HTTPS via Cloudflare Quick Tunnel so ANYONE visiting your GitHub Pages website
-# can upload images to Sodor-Yar and ask questions about the articles using this laptop's GPU.
+# over HTTPS so ANYONE visiting your GitHub Pages website can upload images to Sodor-Yar
+# and ask questions about the articles using this laptop's GPU.
+#
+# Supports:
+#   --provider auto          (default) Try Cloudflare HTTP/2 first; fall back to localhost.run SSH HTTPS
+#   --provider cloudflare    Cloudflare Quick Tunnel only (verifies HTTP 200 before reporting ready)
+#   --provider localhostrun  Instant HTTPS via ssh -> localhost.run (works even when VPN blocks port 7844)
 #
 # Usage:
-#   ./scripts/start_public_tunnel.sh
-#   ./scripts/start_public_tunnel.sh --demo-key "choose-a-code" --rate-limit 8 --port 8000
-#   ./scripts/start_public_tunnel.sh --demo-key ""   # open link (no passcode)
+#   ./scripts/start_public_tunnel.sh --demo-key "bimeh2026"
+#   ./scripts/start_public_tunnel.sh --provider localhostrun --demo-key "bimeh2026"
 #
 # Press Ctrl+C to cleanly shut down both the tunnel and the local FastAPI server.
 set -euo pipefail
@@ -14,6 +18,8 @@ set -euo pipefail
 DEMO_KEY=""
 RATE_LIMIT=6
 PORT=8000
+PROVIDER="auto"
+PROTOCOL="http2"
 GITHUB_PAGES_URL="https://shahriyarmoqimi.github.io/Agentic-Insurance-Assistant/"
 UPDATE_CONFIG=false
 
@@ -22,10 +28,12 @@ while [[ $# -gt 0 ]]; do
     --demo-key) DEMO_KEY="${2:-}"; shift 2 ;;
     --rate-limit) RATE_LIMIT="${2:-6}"; shift 2 ;;
     --port) PORT="${2:-8000}"; shift 2 ;;
+    --provider) PROVIDER="${2:-auto}"; shift 2 ;;
+    --protocol) PROTOCOL="${2:-http2}"; shift 2 ;;
     --pages-url) GITHUB_PAGES_URL="${2:-$GITHUB_PAGES_URL}"; shift 2 ;;
     --update-config) UPDATE_CONFIG=true; shift ;;
     -h|--help)
-      echo "Usage: $0 [--demo-key CODE] [--rate-limit N] [--port PORT] [--pages-url URL] [--update-config]"
+      echo "Usage: $0 [--demo-key CODE] [--provider auto|cloudflare|localhostrun] [--protocol http2|quic|auto] [--rate-limit N] [--port PORT] [--pages-url URL] [--update-config]"
       exit 0
       ;;
     *)
@@ -34,6 +42,11 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+case "$PROVIDER" in
+  auto|cloudflare|localhostrun) ;;
+  *) echo "Invalid --provider '$PROVIDER'. Use: auto, cloudflare, or localhostrun." >&2; exit 1 ;;
+esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -48,11 +61,24 @@ CF_BIN="$(command -v cloudflared || true)"
 if [[ -z "$CF_BIN" && -x "$HOME/.local/bin/cloudflared" ]]; then
   CF_BIN="$HOME/.local/bin/cloudflared"
 fi
-if [[ -z "$CF_BIN" ]]; then
+SSH_BIN="$(command -v ssh || true)"
+
+if [[ "$PROVIDER" == "cloudflare" && -z "$CF_BIN" ]]; then
   echo "Error: 'cloudflared' not found." >&2
-  echo "Install it cleanly on Linux (amd64) with:" >&2
-  echo "  mkdir -p ~/.local/bin && curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o ~/.local/bin/cloudflared && chmod +x ~/.local/bin/cloudflared" >&2
-  echo "Or use 'scripts/start_local_sidecar.sh' for local-only mode on http://127.0.0.1:$PORT." >&2
+  exit 1
+fi
+if [[ "$PROVIDER" == "localhostrun" && -z "$SSH_BIN" ]]; then
+  echo "Error: 'ssh' not found (required for localhost.run)." >&2
+  exit 1
+fi
+if [[ "$PROVIDER" == "auto" && -z "$CF_BIN" && -z "$SSH_BIN" ]]; then
+  echo "Error: Neither 'cloudflared' nor 'ssh' found." >&2
+  exit 1
+fi
+
+if curl -fsS --max-time 1 "http://127.0.0.1:$PORT/api/v1/health" >/dev/null 2>&1; then
+  echo "Error: A server is already listening on http://127.0.0.1:$PORT." >&2
+  echo "Stop the previous instance first (Ctrl+C), or pass --port <other-port>." >&2
   exit 1
 fi
 
@@ -63,19 +89,129 @@ export LLM_MAX_CONCURRENT="1"
 export ALLOW_PUBLIC_MEMORY_REVIEW="false"
 
 TMP_DIR="$(mktemp -d)"
-CF_LOG="$TMP_DIR/cloudflared.log"
+TUNNEL_LOG="$TMP_DIR/tunnel.log"
 API_PID=""
-CF_PID=""
+TUNNEL_PID=""
 
 cleanup() {
   echo ""
-  echo "Stopping Cloudflare tunnel and local sidecar..."
-  [[ -n "$CF_PID" ]] && kill "$CF_PID" 2>/dev/null || true
+  echo "Stopping public tunnel and local sidecar..."
+  [[ -n "$TUNNEL_PID" ]] && kill "$TUNNEL_PID" 2>/dev/null || true
   [[ -n "$API_PID" ]] && kill "$API_PID" 2>/dev/null || true
   rm -rf "$TMP_DIR"
   echo "Stopped cleanly. Remote visitors will automatically fall back to browser-native mode."
 }
 trap cleanup EXIT INT TERM
+
+verify_public_health() {
+  local base_url="$1"
+  local attempts="${2:-8}"
+  for _ in $(seq 1 "$attempts"); do
+    local code
+    code="$(curl -sS -o /dev/null -w "%{http_code}" --max-time 10 "$base_url/api/v1/health" 2>/dev/null || echo "000")"
+    if [[ "$code" == "200" ]]; then
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+try_cloudflare() {
+  [[ -z "$CF_BIN" ]] && return 1
+  : >"$TUNNEL_LOG"
+  echo "[2/3] Starting Cloudflare Quick Tunnel (protocol=$PROTOCOL, IPv4)..."
+  "$CF_BIN" tunnel --no-autoupdate --protocol "$PROTOCOL" --edge-ip-version 4 --metrics 127.0.0.1:0 --url "http://127.0.0.1:$PORT" >"$TUNNEL_LOG" 2>&1 &
+  TUNNEL_PID=$!
+
+  local url=""
+  local registered=""
+  for _ in $(seq 1 50); do
+    if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
+      echo "  Cloudflare exited early."
+      TUNNEL_PID=""
+      return 1
+    fi
+    [[ -z "$url" ]] && url="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$TUNNEL_LOG" | head -n 1 || true)"
+    [[ -z "$registered" ]] && registered="$(grep -m1 'Registered tunnel connection' "$TUNNEL_LOG" || true)"
+    if [[ -n "$url" && -n "$registered" ]]; then
+      break
+    fi
+    sleep 0.5
+  done
+
+  if [[ -z "$url" || -z "$registered" ]]; then
+    echo "  Cloudflare could not register edge connection (port 7844 QUIC/TLS may be blocked by VPN/ISP)."
+    kill "$TUNNEL_PID" 2>/dev/null || true
+    wait "$TUNNEL_PID" 2>/dev/null || true
+    TUNNEL_PID=""
+    return 1
+  fi
+
+  echo "  Verifying live HTTPS reachability for $url ..."
+  if ! verify_public_health "$url" 6; then
+    echo "  Cloudflare hostname failed live HTTP 200 check (likely HTTP 530 / Error 1033)."
+    kill "$TUNNEL_PID" 2>/dev/null || true
+    wait "$TUNNEL_PID" 2>/dev/null || true
+    TUNNEL_PID=""
+    return 1
+  fi
+
+  TUNNEL_URL="$url"
+  ACTIVE_PROVIDER="cloudflare"
+  return 0
+}
+
+try_localhostrun() {
+  [[ -z "$SSH_BIN" ]] && return 1
+  : >"$TUNNEL_LOG"
+  echo "[2/3] Starting localhost.run HTTPS tunnel via SSH..."
+  "$SSH_BIN" \
+    -o StrictHostKeyChecking=accept-new \
+    -o ServerAliveInterval=15 \
+    -o ServerAliveCountMax=3 \
+    -o ExitOnForwardFailure=yes \
+    -o ConnectTimeout=10 \
+    -R "80:127.0.0.1:$PORT" \
+    nokey@localhost.run >"$TUNNEL_LOG" 2>&1 &
+  TUNNEL_PID=$!
+
+  local url=""
+  for _ in $(seq 1 40); do
+    if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
+      echo "  localhost.run SSH exited early. Tail log:"
+      tail -n 10 "$TUNNEL_LOG" >&2 || true
+      TUNNEL_PID=""
+      return 1
+    fi
+    url="$(grep -Eo 'https://[a-z0-9.-]+\.lhr\.life' "$TUNNEL_LOG" | head -n 1 || true)"
+    if [[ -n "$url" ]]; then
+      break
+    fi
+    sleep 0.5
+  done
+
+  if [[ -z "$url" ]]; then
+    echo "  Could not detect localhost.run URL."
+    kill "$TUNNEL_PID" 2>/dev/null || true
+    wait "$TUNNEL_PID" 2>/dev/null || true
+    TUNNEL_PID=""
+    return 1
+  fi
+
+  echo "  Verifying live HTTPS reachability for $url ..."
+  if ! verify_public_health "$url" 6; then
+    echo "  localhost.run URL failed live HTTP 200 check."
+    kill "$TUNNEL_PID" 2>/dev/null || true
+    wait "$TUNNEL_PID" 2>/dev/null || true
+    TUNNEL_PID=""
+    return 1
+  fi
+
+  TUNNEL_URL="$url"
+  ACTIVE_PROVIDER="localhost.run"
+  return 0
+}
 
 cd "$REPO_ROOT"
 echo "[1/3] Starting hardened FastAPI Sidecar on http://127.0.0.1:$PORT..."
@@ -102,29 +238,30 @@ fi
 HEALTH_SUMMARY="$(curl -fsS "http://127.0.0.1:$PORT/api/v1/health" | "$VENV_PY" -c "import sys,json; h=json.load(sys.stdin); print(f\"chat={h.get('default_model')} | vision={h.get('vision_model')} (ready={h.get('vision_available')}) | ollama={h.get('ollama_connected')} | auth={h.get('auth_required')}\")")"
 echo "  Sidecar OK | $HEALTH_SUMMARY"
 
-echo "[2/3] Opening Cloudflare HTTPS Quick Tunnel..."
-"$CF_BIN" tunnel --no-autoupdate --url "http://127.0.0.1:$PORT" >"$CF_LOG" 2>&1 &
-CF_PID=$!
-
 TUNNEL_URL=""
-for _ in $(seq 1 50); do
-  if ! kill -0 "$CF_PID" 2>/dev/null; then
-    echo "Error: cloudflared exited early. Log:" >&2
-    cat "$CF_LOG" >&2
+ACTIVE_PROVIDER=""
+if [[ "$PROVIDER" == "cloudflare" ]]; then
+  try_cloudflare || {
+    echo "Error: Cloudflare tunnel could not establish a live HTTP 200 connection." >&2
+    echo "Tip: Your VPN/ISP may be blocking port 7844. Re-run with: $0 --provider localhostrun --demo-key \"$DEMO_KEY\"" >&2
     exit 1
+  }
+elif [[ "$PROVIDER" == "localhostrun" ]]; then
+  try_localhostrun || {
+    echo "Error: localhost.run SSH tunnel failed." >&2
+    exit 1
+  }
+else
+  if ! try_cloudflare; then
+    echo "  Falling back to localhost.run (SSH HTTPS tunnel)..."
+    try_localhostrun || {
+      echo "Error: Both Cloudflare Tunnel and localhost.run failed." >&2
+      exit 1
+    }
   fi
-  TUNNEL_URL="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$CF_LOG" | head -n 1 || true)"
-  if [[ -n "$TUNNEL_URL" ]]; then
-    break
-  fi
-  sleep 0.5
-done
-
-if [[ -z "$TUNNEL_URL" ]]; then
-  echo "Error: Could not detect trycloudflare.com URL. Log:" >&2
-  cat "$CF_LOG" >&2
-  exit 1
 fi
+
+echo "[3/3] Public HTTPS tunnel verified (HTTP 200 OK via $ACTIVE_PROVIDER)!"
 
 SHARE_URL="$("$VENV_PY" - "$GITHUB_PAGES_URL" "$TUNNEL_URL" "$DEMO_KEY" <<'PY'
 import sys, urllib.parse
@@ -153,7 +290,7 @@ fi
 
 echo ""
 echo "=================================================================="
-echo " LIVE LAPTOP GPU TUNNEL READY (Shareable on Phone & Desktop)"
+echo " LIVE LAPTOP GPU TUNNEL READY ($ACTIVE_PROVIDER — HTTP 200 VERIFIED)"
 echo "=================================================================="
 echo " Tunnel API : $TUNNEL_URL"
 echo " Share Link : $SHARE_URL"
@@ -163,6 +300,6 @@ echo " Keep this laptop awake and plugged in while visitors use the GPU."
 echo " Press Ctrl+C to stop both the tunnel and local API cleanly."
 echo "=================================================================="
 
-while kill -0 "$API_PID" 2>/dev/null && kill -0 "$CF_PID" 2>/dev/null; do
+while kill -0 "$API_PID" 2>/dev/null && kill -0 "$TUNNEL_PID" 2>/dev/null; do
   sleep 2
 done
