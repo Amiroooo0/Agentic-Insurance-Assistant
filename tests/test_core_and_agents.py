@@ -506,8 +506,7 @@ def test_critic_blocks_fabricated_portal_and_allows_generic_adjective(tmp_path: 
         return wf.DraftPayload(
             faq_question_fa="از کدام سایت نوبت تعویض پلاک بگیریم؟",
             answer_fa="از سامانه پلیس‌پایگاه استفاده کنید.",
-            effective_date_note_fa="1405/09/30",
-            used_source_ids=[3001],
+            used_source_indices=[1],
             confidence="medium",
         )
 
@@ -520,8 +519,7 @@ def test_critic_blocks_fabricated_portal_and_allows_generic_adjective(tmp_path: 
         return wf.DraftPayload(
             faq_question_fa="نوبت تعویض پلاک چگونه انجام می‌شود؟",
             answer_fa="بر اساس سامانه موجود و سامانه سخا نوبت‌دهی انجام می‌شود.",
-            effective_date_note_fa="1405/09/30",
-            used_source_ids=[3001],
+            used_source_indices=[1],
             confidence="medium",
         )
 
@@ -529,6 +527,105 @@ def test_critic_blocks_fabricated_portal_and_allows_generic_adjective(tmp_path: 
     ok_resp = wf.run_agent_query("سایت تعویض پلاک چیه؟", index=idx, reference_iso="2026-12-21", use_llm=True)
     assert ok_resp["critic_passed"] is True
     assert ok_resp["memory_proposed_id"] is None  # medium confidence must NOT enter memory queue!
+
+
+def test_test2_md_fixes_formatting_cjk_thresholds_dates_and_zero_502(tmp_path: Path, monkeypatch):
+    from bimeh_ai.graph import workflow as wf
+    from bimeh_ai.tools.insurance_math import check_case_thresholds
+    from bimeh_ai.tools.jsonld_builder import repair_faq_question, smart_plain_summary
+
+    # 1. JSON-LD plain-text sanitizer & FAQ auto-repair
+    clean = smart_plain_summary("- **موضوع:** مبلغ **۳۱۰ روز** معادل ۷٬۶۲۴٬۴۵۰ تومان است.\n- **نرخ:** ۲۴٬۵۹۵ تومان.", max_chars=200)
+    assert "**" not in clean and "- " not in clean and "موضوع:" not in clean
+    q_repaired = repair_faq_question("پاکسازی پرسش کاربر (حداکثر ۱۲۰ نویسه)؟", fallback_query="جریمه پراید چقدر است؟")
+    assert "پاکسازی" not in q_repaired and q_repaired.endswith("؟")
+
+    # 2. Motorcycle precedence (Q2) & installment car-body CTA (Q15)
+    tax = load_taxonomy()
+    dom_q2, _ = tax.classify_domain("خانم ۲۰ ساله هستم و یه موتور برقی و هوندا کلیک ۱۲۵ دارم می‌تونم بیمه شخص ثالث بخرم؟")
+    assert dom_q2 == "motorcycle"
+    body_url, _ = tax.resolve_cta("car_body", is_installment=True)
+    assert body_url == "https://bimeh.com/installment/carbody"
+
+    # 3. Heading inheritance + per-heading directory split
+    md = "# راهنما\n## استان اصفهان\nمراکز اصفهان شامل ۳ شعبه است در خیابان جمهوری و حکیم نظامی.\n## استان قزوین\nشعبه شهید رجایی انتهای خیابان اصفهان در قزوین فعال است."
+    dir_chunks = chunk_markdown(md, max_chars=950, article_title="شعب ایران", split_on_headings=True)
+    assert len(dir_chunks) == 2
+    assert "استان اصفهان" in dir_chunks[0] and "قزوین" not in dir_chunks[0]
+    assert "استان قزوین" in dir_chunks[1] and "اصفهان در قزوین" in dir_chunks[1]
+
+    # 4. Deterministic threshold comparator (Q4, Q7, Q8, Q13, Q14)
+    t_q13 = check_case_thresholds("۱۸ روز پیش به‌خاطر نوسان برق و سیم‌کشی داخلی، یخچال ۶ ساله من سوخت. توانیر میده؟")
+    assert t_q13 is not None and any(c["rule"] == "tavanir_15_day_deadline" and c["eligible"] is False for c in t_q13["checks"])
+    assert any(c["rule"] == "home_appliance_5yr_cap" and c["eligible"] is False for c in t_q13["checks"])
+    t_q4 = check_case_thresholds("خودروی سواری ۸ ساله به ارزش ۲ میلیارد و ۵۰۰ میلیون تومان و ۳۰۰ میلیون خسارت مالی با سقف تعهد مالی ۲۰۰ میلیون")
+    assert t_q4 is not None and any(c["rule"] == "conventional_car_cap_1405" and c["is_non_conventional_luxury"] for c in t_q4["checks"])
+    assert any(c["rule"] == "policy_financial_limit_cap" and c["excess_million"] == 100 for c in t_q4["checks"])
+    t_q7 = check_case_thresholds("شرکت ما ۲۵۵ نفر پرسنل داره و دوره انتظار زایمان تکمیلی چقدره؟")
+    assert t_q7 is not None and any(c["rule"] == "dana_maternity_headcount_gap" and c["in_undocumented_gap"] for c in t_q7["checks"])
+    t_q8 = check_case_thresholds("بیمه SOS برای لیزیک با شماره چشم فعلی ۳.۵")
+    assert t_q8 is not None and any(c["rule"] == "sos_pre_issuance_zero_diopter" and c["eligible"] is False for c in t_q8["checks"])
+
+    # 5. Penalty compliant alternative + 365-day caveat (Q1)
+    q1_res = calculate_delay_penalty(
+        PenaltyCalculationInput(
+            domain="car_thirdparty",
+            vehicle_class="pride_4_cyl",
+            days_uninsured=400,
+            exempt_days=90,
+            reference_jalali="1405/09/22",
+            policy_term="short_term",
+            policy_term_months=6,
+        )
+    )
+    assert "یک‌ساله" in q1_res.compliant_alternative_fa
+    assert "۲۷۵" in q1_res.summary_fa
+
+    # 6. Critic catches CJK + post_id: + کد مرجع; Jalali/ISO sync; zero-502 graceful fallback
+    idx = HybridIndex(index_dir=tmp_path / "t2_idx")
+    idx.build(
+        [
+            {
+                "id": 4001,
+                "title": "تمدید بیمه شخص ثالث پراید ۱۴۰۵",
+                "url": "https://bimeh.com/mag/pride-test/",
+                "domain_scope": "car_thirdparty",
+                "content_type": "regulatory_guide",
+                "effective_year": "1405",
+                "modified_jalali": "1405/09/29",
+                "content_hash": "t2",
+                "markdown": "جریمه روزانه پراید ۲۴٬۵۹۵ تومان و تخفیف عدم خسارت محفوظ است.",
+                "content": "جریمه روزانه پراید ۲۴٬۵۹۵ تومان و تخفیف عدم خسارت محفوظ است.",
+            }
+        ],
+        compute_dense=False,
+        save=False,
+    )
+
+    def _fake_cjk_leak(*_args, **_kwargs):
+        return wf.DraftPayload(
+            faq_question_fa="آیا این بخشنامه معتبر است؟",
+            answer_fa="تاریخ生效 از ۱ آذر است (post_id: 4001).",
+            used_source_indices=[1],
+            confidence="high",
+        )
+
+    monkeypatch.setattr(wf, "_call_ollama_draft", _fake_cjk_leak)
+    cjk_resp = wf.run_agent_query("الان ۲۲ آذر ۱۴۰۵ هست، جریمه پراید ۴۰۰ روزه با تخفیف عدم خسارت چقدره؟", index=idx, reference_iso="2026-12-21", use_llm=True)
+    assert cjk_resp["critic_passed"] is False
+    assert "foreign_script_leak" in cjk_resp["critic_issues"]
+    assert "accident_property_claim" not in cjk_resp["intents"]  # عدم خسارت must NOT trigger accident!
+    assert cjk_resp["reference_jalali"] == "1405/09/22"
+    assert cjk_resp["reference_iso"] == "2026-12-13"  # Synced with effective_reference_jalali!
+
+    def _fake_crash(*_args, **_kwargs):
+        raise RuntimeError("Ollama HTTP 500: CUDA crash")
+
+    monkeypatch.setattr(wf, "_call_ollama_draft", _fake_crash)
+    safe_resp = wf.run_agent_query("سقف جریمه پراید چقدر است؟", index=idx, reference_iso="2026-12-21", use_llm=True)
+    assert safe_resp["action"] == "escalate_no_evidence"
+    assert safe_resp["json_ld_valid"] is True
+    assert "آسیب" not in safe_resp["effective_date_note_fa"]
 
 
 def test_taxonomy_and_amount_normalization():

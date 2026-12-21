@@ -17,6 +17,9 @@ allowed_ctas:
   installment_thirdparty:
     url: "https://bimeh.com/installment/thirdparty"
     label_fa: "خرید اقساطی بیمه شخص ثالث"
+  installment_body:
+    url: "https://bimeh.com/installment/carbody"
+    label_fa: "خرید اقساطی بیمه بدنه"
   fire:
     url: "https://bimeh.com/fire"
     label_fa: "استعلام و خرید بیمه آتش‌سوزی"
@@ -60,6 +63,13 @@ domains:
       - "متور"
       - "موتورسیکلت"
       - "موتور سیکلت"
+      - "موتور برقی"
+      - "هوندا کلیک"
+      - "هوندا"
+      - "کلیک"
+      - "سی سی"
+      - "سی‌سی"
+      - "گواهینامه موتور"
       - "راکب"
       - "سایدکار"
       - "گازی"
@@ -243,3 +253,11 @@ intent_keywords:
     - "اشتباه نوشتید"
     - "مطعق"
     - "غلط املایی"
+  licensing_and_eligibility:
+    - "گواهینامه"
+    - "تعویض پلاک"
+    - "فک پلاک"
+    - "معاینه فنی"
+    - "تاریخچه پلاک"
+    - "ثبت نام"
+    - "آموزشگاه"

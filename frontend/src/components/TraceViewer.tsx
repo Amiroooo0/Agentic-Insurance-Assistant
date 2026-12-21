@@ -13,6 +13,66 @@ import { useState } from "react";
 import type { AgentResponse } from "../types";
 import { ACTION_LABELS_FA, copyToClipboard, safeHttpsUrl, toFaDigits } from "../lib/persian";
 
+function renderInlineBold(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) =>
+    part.startsWith("**") && part.endsWith("**") ? (
+      <strong key={idx} className="font-bold text-slate-900 dark:text-white">
+        {part.slice(2, -2)}
+      </strong>
+    ) : (
+      <span key={idx}>{part}</span>
+    ),
+  );
+}
+
+function FormattedAnswer({ text }: { text: string }) {
+  const lines = (text || "")
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const isBullet = (l: string) => /^[-*•]\s+/.test(l);
+  const blocks: Array<{ kind: "list" | "para"; items: string[] }> = [];
+  for (const ln of lines) {
+    if (isBullet(ln)) {
+      const cleaned = ln.replace(/^[-*•]\s+/, "").replace(/^\*\*موضوع:\*\*\s*/, "");
+      if (blocks.length > 0 && blocks[blocks.length - 1].kind === "list") {
+        blocks[blocks.length - 1].items.push(cleaned);
+      } else {
+        blocks.push({ kind: "list", items: [cleaned] });
+      }
+    } else {
+      blocks.push({ kind: "para", items: [ln] });
+    }
+  }
+
+  return (
+    <div className="mt-3 space-y-2.5 text-sm leading-8 text-slate-700 dark:text-slate-200">
+      {blocks.map((blk, i) =>
+        blk.kind === "list" ? (
+          <ul key={i} className="space-y-2 pr-1">
+            {blk.items.map((item, j) => (
+              <li
+                key={j}
+                className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5 leading-7 dark:border-slate-800/80 dark:bg-slate-900/60"
+              >
+                <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-600 dark:bg-blue-400" />
+                <span className="min-w-0 flex-1 break-words">{renderInlineBold(item)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p key={i} className="whitespace-pre-line break-words leading-8">
+            {renderInlineBold(blk.items[0])}
+          </p>
+        ),
+      )}
+    </div>
+  );
+}
+
 export function TraceViewer({
   response,
   onToast,
@@ -76,7 +136,7 @@ export function TraceViewer({
           سؤال استاندارد FAQ (آماده Schema.org و AI Overviews)
         </div>
         <h3 className="text-base font-bold text-slate-900 dark:text-white">{response.faq_question_fa}</h3>
-        <p className="mt-3 leading-8 text-slate-700 dark:text-slate-200">{response.answer_fa}</p>
+        <FormattedAnswer text={response.answer_fa} />
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 dark:border-slate-800">
           <div className="text-xs text-slate-500 dark:text-slate-400">{response.effective_date_note_fa}</div>

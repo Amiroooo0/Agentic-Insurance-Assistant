@@ -376,10 +376,27 @@ def _grade_case(tc: dict[str, Any], resp: dict[str, Any]) -> dict[str, Any]:
         "missed_groups": missed_groups,
         "forbidden_hits": forbidden_hits,
         "latency_s": round(float(resp.get("latency_ms", 0.0)) / 1000.0, 2),
+        "attempts": int(resp.get("attempts", 0)),
+        "domain_scope": resp.get("domain_scope", ""),
+        "json_ld_valid": bool(resp.get("json_ld_valid")),
+        "hygiene_leaks": [
+            k
+            for k, bad in (
+                ("post_id", bool(re.search(r"post[_\s]?id\s*[:=]|کد\s*مرجع", ans, re.I))),
+                ("audit_jargon", any(w in ans for w in ("هشدار ممیزی", "تشخیص آماری", "ابزارهای محاسباتی"))),
+                ("mozou_spam", "**موضوع:**" in ans),
+                ("cjk", bool(re.search(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]", ans + resp.get("effective_date_note_fa", "")))),
+                ("dirty_jsonld", "- **" in json.dumps(resp.get("json_ld_faq", {}), ensure_ascii=False)),
+            )
+            if bad
+        ],
         "answer_len": len(ans),
         "answer_fa": ans,
         "faq_question_fa": resp.get("faq_question_fa", ""),
+        "json_ld_text": str((((resp.get("json_ld_faq") or {}).get("mainEntity") or [{}])[0].get("acceptedAnswer") or {}).get("text", "")),
         "sources": [s.get("post_id") for s in resp.get("sources", [])],
+        "reference_iso": resp.get("reference_iso", ""),
+        "reference_jalali": resp.get("reference_jalali", ""),
         "effective_date_note_fa": resp.get("effective_date_note_fa", ""),
     }
 
@@ -448,8 +465,8 @@ def main() -> None:
             status = "PASS" if row.get("passed") else "MISS"
             print(
                 f"  [{status}] {row['id']} score={row.get('score',0):5.1f} facts={row.get('fact_hits','-')} "
-                f"rec={row.get('target_recall',0):.2f} dense={row.get('top_dense',0):.3f} "
-                f"mem={row.get('memory_proposed_id') is not None} act={row.get('action','-')} "
+                f"rec={row.get('target_recall',0):.2f} att={row.get('attempts',0)} dom={row.get('domain_scope','-')} "
+                f"hyg={row.get('hygiene_leaks',[])} mem={row.get('memory_proposed_id') is not None} act={row.get('action','-')} "
                 f"{row.get('latency_s',0):.1f}s | miss={row.get('missed_groups',[])} "
                 f"tf={row.get('tool_checks_fail',[])} forb={row.get('forbidden_hits',[])} "
                 f"crit={row.get('critic_issues',[])} err={row.get('error','')}"

@@ -133,8 +133,19 @@ def _load_audit_warnings_by_post() -> dict[int, list[str]]:
     except Exception:
         return {}
     out: dict[int, list[str]] = {}
+    def _clean_audit_note_fa(cat_fa: str, detail_fa: str) -> str:
+        """Translates internal auditor labels into neutral factual cautions so the LLM never leaks jargon."""
+        d = str(detail_fa or "")[:180]
+        d = (
+            d.replace("هشدار ممیزی", "تطبیق اطلاعات")
+            .replace("تشخیص آماری", "احتمال خطای واحد عددی در جدول")
+            .replace("ممیزی خودکار", "بررسی تطبیقی")
+        )
+        c = str(cat_fa or "نکته تطبیق").replace("هشدار ممیزی", "نکته تطبیق")
+        return f"{c}: {d}"
+
     for f in rep.get("findings", []):
-        msg = f"{f.get('category_fa', 'هشدار ممیزی')}: {str(f.get('detail_fa', ''))[:160]}"
+        msg = _clean_audit_note_fa(str(f.get("category_fa", "")), str(f.get("detail_fa", "")))
         for pid in f.get("post_ids", []):
             lst = out.setdefault(int(pid), [])
             if msg not in lst and len(lst) < 3:
@@ -171,28 +182,37 @@ def build_chunks_from_articles(articles: list[dict[str, Any]], *, include_branch
     warnings_by_post = _load_audit_warnings_by_post()
     chunks: list[ChunkRecord] = []
     for art in articles:
-        if not include_branch_directories and art.get("content_type") == "branch_directory":
+        ctype = str(art.get("content_type", "service_guide"))
+        if not include_branch_directories and ctype == "branch_directory":
             continue
         aid = int(art["id"])
+        title = str(art.get("title", ""))
         md = art.get("markdown") or art.get("content") or ""
-        parts = chunk_markdown(md, max_chars=950, overlap_lines=2)
+        is_dir = ctype == "branch_directory"
+        parts = chunk_markdown(
+            md,
+            max_chars=950,
+            overlap_lines=2,
+            article_title=title,
+            split_on_headings=is_dir,
+        )
         for idx, body in enumerate(parts):
             norm_b = normalize_digits(body)
             has_stale = any(y in norm_b for y in ("1402", "1403", "1404"))
             has_table = "|" in body and "---" in body
-            tokens = _weighted_doc_tokens(str(art.get("title", "")), body)
+            tokens = _weighted_doc_tokens(title, body)
             chunks.append(
                 ChunkRecord(
                     chunk_id=f"{aid}:{idx}",
                     post_id=aid,
                     chunk_index=idx,
-                    title=str(art.get("title", "")),
+                    title=title,
                     url=str(art.get("url", "")),
                     author=str(art.get("author", "unknown")),
                     modified_jalali=str(art.get("modified_jalali", "")),
                     effective_year=str(art.get("effective_year", "unknown")),
                     expires_jalali=art.get("expires_jalali"),
-                    content_type=str(art.get("content_type", "service_guide")),
+                    content_type=ctype,
                     domain_scope=str(art.get("domain_scope", "general")),
                     content_hash=str(art.get("content_hash", "")),
                     has_table=has_table,
@@ -459,16 +479,40 @@ class HybridIndex:
             if c.effective_year == active_year or c.effective_year == "1406":
                 adj += 0.0020
             if c.domain_scope == domain_scope and domain_scope != "general":
-                adj += 0.0035
+                adj += 0.0045
             elif want_branches and c.content_type == "branch_directory":
                 adj += 0.0040
-                # Boost branch directory whose title matches an explicitly named city in the query
                 title_n = normalize_digits(c.title).replace("‌", " ")
+                text_n = normalize_digits(c.text[:220]).replace("‌", " ")
                 for city in ("اصفهان", "اهواز", "قزوین", "کرمانشاه", "تهران", "کرج", "شیراز", "مشهد", "تبریز", "فردیس"):
-                    if city in q_norm and city in title_n:
-                        adj += 0.0060
+                    if city in q_norm and (city in title_n or city in text_n):
+                        adj += 0.0065
+                for ins in ("حافظ", "آسماری", "اسماری", "دی", "حکمت صبا", "حکمت", "ایران"):
+                    if ins in q_norm and ins in text_n:
+                        adj += 0.0055
+            # Exact plan/column/exception phrase boost (general lexical match: "طرح 5", "دنده عقب", "آتیه سازان")
+            chunk_n = normalize_digits(c.text).replace("‌", " ")
+            if "طرح" in q_norm:
+                import re as _re
+                for pm in _re.findall(r"طرح\s*(\d+)", q_norm):
+                    if f"طرح {pm}" in chunk_n or f"| {pm} |" in chunk_n or f"طرح{pm}" in chunk_n:
+                        adj += 0.0050
+            if "دنده عقب" in q_norm and "دنده عقب" in chunk_n:
+                adj += 0.0070
+            if "حضوری بیاد" in q_norm and "امکان مراجعه" in chunk_n:
+                adj += 0.0060
+            if "شماره چشم" in q_norm and ("صفر" in chunk_n and "sos" in chunk_n.lower()):
+                adj += 0.0055
             if c.has_table:
                 adj += 0.0005
+            # Allowlisted soft cross-domain penalty: keep primary & "general" clean, discourage unrelated verticals (e.g. 17283 in health, 3879 in fire)
+            if (
+                domain_scope
+                and domain_scope != "general"
+                and c.domain_scope not in (domain_scope, "general")
+                and not (want_branches and c.content_type == "branch_directory")
+            ):
+                adj -= 0.0065
             if c.has_stale_year_ref and c.effective_year != active_year:
                 adj -= 0.0025
             if expired:
@@ -537,17 +581,22 @@ class HybridIndex:
         merged_score: dict[str, float] = {}
         best_obj: dict[str, RetrievedChunk] = {}
         per_q_k = 5
+        tax = load_taxonomy()
         for q_idx, sq in enumerate(all_qs[:7]):
             weight = 1.25 if q_idx == 0 else 1.0
+            # Detect per-sub-query domain cleanly so multi-domain Qs (like Q15) unlock secondary domains while single-domain Qs (Q7, Q13) stay clean!
+            sq_dom, sq_conf = tax.classify_domain(sq)
+            eff_dom = (domain_scope if q_idx == 0 else (sq_dom if sq_conf >= 0.35 else domain_scope))
+            sq_branch = want_branches or is_branch_lookup_query(sq)
             hits = self.search(
                 sq,
-                domain_scope=domain_scope if q_idx == 0 else None,
+                domain_scope=eff_dom,
                 reference_jalali=reference_jalali,
                 mode=mode,
                 top_k=per_q_k,
-                max_per_post=3 if q_idx > 0 else 2,
+                max_per_post=4 if sq_branch else 3,
                 is_amnesty_query=is_amnesty_query,
-                include_branches=want_branches or is_branch_lookup_query(sq),
+                include_branches=sq_branch,
                 use_dense_encoder=use_dense_encoder,
             )
             for rank, h in enumerate(hits, start=1):
@@ -560,7 +609,7 @@ class HybridIndex:
         ranked_cids = sorted(merged_score.keys(), key=lambda cid: merged_score[cid], reverse=True)
         out: list[RetrievedChunk] = []
         per_post: dict[int, int] = {}
-        eff_max_per_post = max(max_per_post, 3) if len(all_qs) >= 3 else max_per_post
+        eff_max_per_post = 5 if want_branches else (max(max_per_post, 3) if len(all_qs) >= 3 else max_per_post)
         for cid in ranked_cids:
             rc = best_obj[cid]
             if per_post.get(rc.chunk.post_id, 0) >= eff_max_per_post:

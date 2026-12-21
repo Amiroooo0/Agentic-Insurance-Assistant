@@ -2,7 +2,70 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
+
+_PROMPT_PLACEHOLDER_RE = re.compile(
+    r"(?:پاکسازی\s*پرسش|حداکثر\s*[۰-۹0-9]+\s*نویسه|کد\s*مرجع|post[_\s]?id\s*[:=]|هشدار\s*ممیزی|تشخیص\s*آماری)",
+    flags=re.IGNORECASE,
+)
+
+
+def strip_markdown_to_plain_text(text: str) -> str:
+    """Converts bulleted/bold Persian Markdown into crisp plain text safe for Google FAQ JSON-LD."""
+    s = (text or "").replace("\r\n", "\n")
+    # Remove literal repetitive "- **موضوع:**" prefixes
+    s = re.sub(r"^\s*[-*•]\s*\*\*موضوع\s*:\*\*\s*", "", s, flags=re.MULTILINE)
+    s = re.sub(r"^\s*[-*•]\s*", "", s, flags=re.MULTILINE)
+    s = re.sub(r"^#{1,6}\s+", "", s, flags=re.MULTILINE)
+    # Strip bold/italic/code markers
+    s = re.sub(r"\*\*([^*]+)\*\*", r"\1", s)
+    s = re.sub(r"\*([^*]+)\*", r"\1", s)
+    s = s.replace("**", "").replace("`", "")
+    # Strip stray internal citation/reference markers (single or comma-joined)
+    s = re.sub(r"\s*\[(?:منبع\s*)?[۰-۹0-9]+(?:\s*[،,و]\s*(?:منبع\s*)?[۰-۹0-9]+)*\]", "", s)
+    s = re.sub(r"\(?(?:کد\s*مرجع|post[_\s]?id\s*[:=])\s*#?\d+\)?", "", s, flags=re.IGNORECASE)
+    # Join lines into clean prose sentences
+    lines = [ln.strip().rstrip("،؛") for ln in s.splitlines() if ln.strip()]
+    joined = " ".join(ln if ln.endswith((".", "؟", "!", ":")) else (ln + ".") for ln in lines)
+    joined = re.sub(r"\s{2,}", " ", joined).replace("..", ".").replace(".؟", "؟").strip()
+    return joined
+
+
+def smart_plain_summary(text: str, *, max_chars: int = 680) -> str:
+    """Produces clean plain-text FAQ text that NEVER slices mid-word or appends dangling '...'."""
+    plain = strip_markdown_to_plain_text(text)
+    if len(plain) <= max_chars:
+        return plain
+    # Prefer cutting cleanly at a complete sentence boundary inside max_chars
+    window = plain[:max_chars]
+    best = max(window.rfind("."), window.rfind("؟"), window.rfind("!"), window.rfind("؛"))
+    if best >= 120:
+        return window[: best + 1].strip()
+    cut = window.rsplit(" ", 1)[0].rstrip(" ،؛:.")
+    return (cut + ".") if cut else plain[:max_chars]
+
+
+def repair_faq_question(question: str, *, fallback_query: str = "") -> str:
+    """Deterministically repairs FAQ question phrasing without wasting an LLM retry."""
+    q = strip_markdown_to_plain_text(question or "").replace(".", "").strip(" ،؛:-–—")
+    # Strip greetings
+    q = re.sub(r"^(?:باسلام|سلام|درود|وقت\s*بخیر|وقتتون\s*بخیر)[!،.\s]*", "", q).strip()
+    if not q or len(q) < 8 or _PROMPT_PLACEHOLDER_RE.search(q):
+        fb = strip_markdown_to_plain_text(fallback_query or "").strip()
+        fb = re.sub(r"^(?:باسلام|سلام|درود)[!،.\s]*", "", fb).strip()
+        q = fb if len(fb) >= 8 else "پاسخ این پرسش بیمه‌ای چیست"
+    if len(q) > 135:
+        cut = q[:135]
+        qmark = cut.find("؟")
+        if 15 <= qmark <= 135:
+            return cut[: qmark + 1].strip()
+        q = cut.rsplit(" ", 1)[0].rstrip(" ،؛:و.")
+    # Strip trailing dangling Persian prepositions/conjunctions ("از؟", "در؟", "و؟")
+    q = re.sub(r"(?:\s+(?:از|در|به|با|برای|که|و|یا|را|تا|روی|بر|است|هست))+$", "", q.rstrip("؟? ")).strip()
+    if "؟" not in q and "?" not in q:
+        q = q.rstrip(" ،؛:.") + "؟"
+    return q
 
 
 def build_faq_jsonld(
@@ -15,10 +78,12 @@ def build_faq_jsonld(
     reference_iso: str,
     offer_expires_iso: str | None = None,
 ) -> dict[str, Any]:
+    clean_q = repair_faq_question(question_fa)
+    clean_a = smart_plain_summary(answer_fa, max_chars=750)
     src_note = f" (آخرین بروزرسانی مرجع: {source_modified_jalali})" if source_modified_jalali else ""
     answer_obj: dict[str, Any] = {
         "@type": "Answer",
-        "text": f"{answer_fa}{src_note}\nلینک مرتبط: {cta_url}",
+        "text": f"{clean_a}{src_note}\nلینک مرتبط: {cta_url}",
         "dateModified": reference_iso,
     }
     if source_url:
@@ -32,7 +97,7 @@ def build_faq_jsonld(
         "mainEntity": [
             {
                 "@type": "Question",
-                "name": question_fa,
+                "name": clean_q,
                 "acceptedAnswer": answer_obj,
             }
         ],
@@ -90,6 +155,10 @@ def validate_jsonld(doc: dict[str, Any]) -> tuple[bool, list[str]]:
                 errors.append("answer_too_short")
             if "cannot_answer_from_context" in text or "cannot_answer_from_context" in name:
                 errors.append("prompt_leak_in_jsonld")
+            if "- **" in text or re.search(r"post[_\s]?id\s*[:=]|کد\s*مرجع|هشدار\s*ممیزی", text, flags=re.IGNORECASE):
+                errors.append("dirty_markdown_or_leak_in_jsonld")
+            if re.search(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]", text + name):
+                errors.append("foreign_script_in_jsonld")
             url = str(ans.get("url", ""))
             if url and not url.startswith("https://"):
                 errors.append("non_https_source_url")

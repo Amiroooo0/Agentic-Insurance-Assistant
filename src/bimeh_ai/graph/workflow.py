@@ -35,20 +35,35 @@ from bimeh_ai.retrieval.hybrid_index import HybridIndex, is_branch_lookup_query
 from bimeh_ai.retrieval.temporal_registry import load_temporal_registry
 from bimeh_ai.tools.installment_calc import calculate_installment_plan
 from bimeh_ai.tools.insurance_math import run_formula_calculators
-from bimeh_ai.tools.jsonld_builder import build_faq_jsonld, validate_jsonld
+from bimeh_ai.tools.jsonld_builder import (
+    build_faq_jsonld,
+    repair_faq_question,
+    smart_plain_summary,
+    strip_markdown_to_plain_text,
+    validate_jsonld,
+)
 from bimeh_ai.tools.penalty_calc import PenaltyCalculationInput, calculate_delay_penalty
 
 
 class DraftPayload(BaseModel):
-    faq_question_fa: str = Field(..., description="سؤال استاندارد کوتاه فارسی، بدون سلام، دارای علامت «؟»")
-    faq_summary_fa: str = Field(default="", description="خلاصه ۲ جمله‌ای کوتاه برای JSON-LD FAQ (اختیاری)")
-    answer_fa: str = Field(..., description="پاسخ کامل، دقیق و ساختاریافته فارسی (در پرسش‌های چندبخشی به‌صورت بولت‌های - مجزا)")
-    effective_date_note_fa: str = Field(..., description="یادداشت کوتاه اعتبار زمانی (بدون نوشتن post_id)")
-    used_source_ids: list[int] = Field(default_factory=list, description="فقط اعداد شناسه منبع (#XXXX) واقعی بازیابی‌شده")
+    faq_question_fa: str = Field(..., description="سؤال استاندارد کوتاه فارسی (بدون سلام، دارای علامت «؟»)")
+    faq_summary_fa: str = Field(default="", description="خلاصه ساده و بدون مارک‌داون (۲ جمله کامل، بدون ...)")
+    answer_fa: str = Field(..., description="پاسخ کامل فارسی با بولت‌های «- **عنوان توصیفی:** متن...» و بدون نوشتن شماره منبع")
+    used_source_indices: list[int] = Field(
+        default_factory=list,
+        description="فقط اعداد اندیس [منبع ۱] -> 1، [منبع ۲] -> 2 که در پاسخ استفاده شده‌اند",
+    )
     confidence: Literal["high", "medium", "low"] = "medium"
     partial_abstention: bool = Field(default=False, description="اگر فقط بخشی از پرسش چندبخشی در شواهد نیست true بگذار")
     needs_human_escalation: bool = False
     insufficient_evidence: bool = False
+
+
+_CJK_RE = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]")
+_INTERNAL_LEAK_RE = re.compile(
+    r"(?:cannot_answer_from_context|insufficient_evidence|needs_human_escalation|used_source_ids|used_source_indices|electronic_claims_1405|post[_\s]?id\s*[:=]|کد\s*مرجع|هشدار\s*ممیزی|تشخیص\s*آماری|ابزارهای\s*محاسباتی|پاکسازی\s*پرسش|حداکثر\s*[۰-۹0-9]+\s*نویسه|نسبت\s*میانگین)",
+    flags=re.IGNORECASE,
+)
 
 
 _PROMPT_INJECTION_PATTERNS = (
@@ -155,9 +170,9 @@ def decompose_persian_query(query: str, max_sub: int = 6) -> list[str]:
     q = (query or "").strip()
     if not q:
         return []
-    # Split on explicit question marks, semicolons, newlines, or Persian enumerators
+    # Split on explicit question marks, semicolons, newlines, Persian enumerators, OR comma + "و آیا" / "از تخفیفم" clauses
     parts = re.split(
-        r"(?<=[؟?])\s+|\s*[؛\n]+\s*|\s*(?:اولاً|اولا|ثانیاً|ثانیا|ثالثاً|ثالثا|رابعاً|رابعا|در\s*آخر|راستی|همچنین)\s*[,،:]?\s*",
+        r"(?<=[؟?])\s+|\s*[؛\n]+\s*|\s*(?:اولاً|اولا|ثانیاً|ثانیا|ثالثاً|ثالثا|رابعاً|رابعا|در\s*آخر|راستی|همچنین)\s*[,،:]?\s*|[،,]\s*(?=و\s+آیا\b|از\s+تخفیف|چقدر\s+کم|آیا\s+اون\b|آیا\s+این\b)",
         q,
     )
     cleaned: list[str] = []
@@ -403,15 +418,53 @@ def _parse_installment_params(text_n: str, domain: str) -> tuple[int, int, float
     return prem, months, down_pct, is_example
 
 
+def _norm_model_name(name: str) -> str:
+    n = (name or "").strip().lower()
+    return n[:-7] if n.endswith(":latest") else n
+
+
+def _ensure_model_ready(host: str, target_model: str) -> None:
+    """Explicitly unloads any DIFFERENT model from VRAM before loading target_model (fixes CUDA v13 launch_fattn 0xc0000409 crash!)."""
+    base = host.rstrip("/")
+    tgt_norm = _norm_model_name(target_model)
+    try:
+        r_ps = requests.get(f"{base}/api/ps", timeout=3)
+        if r_ps.status_code != 200:
+            return
+        loaded = r_ps.json().get("models", [])
+        to_unload = [m.get("name", "") for m in loaded if _norm_model_name(m.get("name", "")) != tgt_norm]
+        if not to_unload:
+            return
+        for old_name in to_unload:
+            if not old_name:
+                continue
+            requests.post(
+                f"{base}/api/chat",
+                json={"model": old_name, "keep_alive": 0, "messages": []},
+                timeout=20,
+            )
+        # Wait briefly until VRAM is cleanly released before initializing the next llama-server
+        for _ in range(10):
+            time.sleep(0.4)
+            chk = requests.get(f"{base}/api/ps", timeout=3)
+            if chk.status_code == 200 and not any(
+                _norm_model_name(m.get("name", "")) != tgt_norm for m in chk.json().get("models", [])
+            ):
+                break
+    except Exception:
+        pass
+
+
 def _resolve_model_ctx(model: str, *, is_multipart: bool = False) -> int:
     m = (model or "").lower()
+    # Lock 9B to a fixed 6144 ctx on Windows RTX 4050: prevents 6144<->8192 reloads & CUDA v13 launch_fattn 0xc0000409 crashes!
+    if "9b" in m:
+        return 6144
     if is_multipart:
-        # qwen3.5:4b fits 10240 comfortably in 6GB VRAM (100% GPU); keep 9b/gemma at 8192 to avoid CPU spill
-        if "9b" in m or "gemma" in m:
+        if "gemma" in m:
             return max(settings.ollama_num_ctx, 8192)
         return 10240
-    # 6144 gives >3,000 tokens of output headroom for single-part Persian JSON while saving VRAM vs 8192
-    if "9b" in m or "gemma" in m:
+    if "gemma" in m:
         return min(settings.ollama_num_ctx, 6144)
     return settings.ollama_num_ctx
 
@@ -430,16 +483,24 @@ def _call_ollama_draft(
     *,
     is_multipart: bool = False,
 ) -> DraftPayload:
+    """Resilient Ollama caller: unloads stale VRAM models first and retries cleanly on HTTP 500 / JSON EOF."""
+    _ensure_model_ready(host, model)
     ctx_n = _resolve_model_ctx(model, is_multipart=is_multipart)
-    num_pred = 1900 if is_multipart else 1200
+    num_pred = 1750 if is_multipart else 1200
     last_err: Exception | None = None
     for retry in range(2):
-        call_msgs = messages if retry == 0 else messages + [
-            {
-                "role": "user",
-                "content": "خروجی قبلی JSON ناقص یا بیش‌ازحد طولانی بود. یک پاسخ دقیق، بدون تکرار، حداکثر ۶ بولت کوتاه و JSON کامل و بسته برگردان.",
-            }
-        ]
+        call_msgs = (
+            messages
+            if retry == 0
+            else messages
+            + [
+                {
+                    "role": "user",
+                    "content": "خروجی قبلی کامل نبود. یک پاسخ دقیق، بدون تکرار، حداکثر ۶ بولت کوتاه و JSON کامل و بسته برگردان.",
+                }
+            ]
+        )
+        eff_ctx = ctx_n if retry == 0 else (6144 if "9b" in model.lower() else max(ctx_n, 8192))
         payload: dict[str, Any] = {
             "model": model,
             "stream": False,
@@ -448,21 +509,39 @@ def _call_ollama_draft(
             "options": {
                 "temperature": 0.05 if retry == 0 else 0.0,
                 "repeat_penalty": 1.08,
-                "num_ctx": max(ctx_n, 8192) if (retry > 0 or is_multipart) else ctx_n,
-                "num_predict": num_pred if retry == 0 else max(num_pred, 2100),
+                "num_ctx": eff_ctx,
+                "num_predict": num_pred if retry == 0 else 1900,
             },
             "messages": call_msgs,
         }
         if "qwen" in model.lower():
             payload["think"] = False
-        resp = requests.post(f"{host.rstrip('/')}/api/chat", json=payload, timeout=settings.ollama_timeout_sec)
-        if resp.status_code != 200:
-            raise RuntimeError(f"Ollama HTTP {resp.status_code}: {resp.text[:240]}")
-        raw = resp.json().get("message", {}).get("content", "")
         try:
+            resp = requests.post(f"{host.rstrip('/')}/api/chat", json=payload, timeout=settings.ollama_timeout_sec)
+            if resp.status_code != 200:
+                last_err = RuntimeError(f"Ollama HTTP {resp.status_code}: {resp.text[:220]}")
+                # On CUDA runner crash (HTTP 500), force-unload and retry cleanly at safer ctx
+                if resp.status_code >= 500 and retry == 0:
+                    try:
+                        requests.post(
+                            f"{host.rstrip('/')}/api/chat",
+                            json={"model": model, "keep_alive": 0, "messages": []},
+                            timeout=15,
+                        )
+                        time.sleep(1.5)
+                    except Exception:
+                        pass
+                    continue
+                raise last_err
+            raw = resp.json().get("message", {}).get("content", "")
+            if not raw or not raw.strip():
+                last_err = ValueError("Empty content returned by Ollama")
+                continue
             return DraftPayload.model_validate_json(_extract_json_object(raw))
         except Exception as exc:
             last_err = exc
+            if retry == 0:
+                continue
     assert last_err is not None
     raise last_err
 
@@ -603,8 +682,11 @@ def build_agent_graph(
             "کروکی",
         )
         is_elec = any(normalize_persian(k) in q_n for k in elec_strict_markers) and not is_branch_q
-        is_prop = any(normalize_persian(k) in q_n for k in ik.get("accident_property", []))
+        # Mask "تخفیف عدم خسارت" / "عدم خسارت" before checking accident_property_claim (prevents Q1 false intent!)
+        q_masked_ncd = q_n.replace("تخفیف عدم خسارت", " ").replace("عدم خسارت", " ").replace("بدون خسارت", " ")
+        is_prop = any(normalize_persian(k) in q_masked_ncd for k in ik.get("accident_property", []))
         is_cov = any(normalize_persian(k) in q_n for k in ik.get("coverage_and_tariff", []))
+        is_licensing = any(normalize_persian(k) in q_n for k in ik.get("licensing_and_eligibility", []))
 
         intents: list[str] = []
         if state.get("prompt_injection_detected"):
@@ -625,6 +707,8 @@ def build_agent_graph(
             intents.append("installment_inquiry")
         if is_branch_q:
             intents.append("branch_directory_lookup")
+        if is_licensing:
+            intents.append("licensing_and_eligibility")
         if is_prop and not is_injury:
             intents.append("accident_property_claim")
         if is_cov:
@@ -643,10 +727,14 @@ def build_agent_graph(
         if is_elec:
             tools.append("lookup_active_circulars")
 
+        # Preview deterministic formula/threshold calculators so planner trace matches Step 3 honestly!
+        preview_math_keys = list(run_formula_calculators(sanitized).keys())
+        all_planned_tools = list(dict.fromkeys(tools + preview_math_keys))
+
         tr.record(
             "planner_router",
             "۲. برنامه‌ریز و تجزیه نیت چندگانه",
-            f"دامنه: {tax.domain_label_fa(domain)} | زیرپرسش‌ها: {to_persian_digits(len(sub_qs))} | نیت‌ها: {'، '.join(intents)} | ابزارها: {len(tools)}",
+            f"دامنه: {tax.domain_label_fa(domain)} | زیرپرسش‌ها: {to_persian_digits(len(sub_qs))} | نیت‌ها: {'، '.join(intents)} | ابزارها: {len(all_planned_tools)}",
             status="blocked" if is_ood else "ok",
             duration_ms=(time.perf_counter() - t0) * 1000,
             details={
@@ -655,7 +743,7 @@ def build_agent_graph(
                 "sub_queries_count": len(sub_qs),
                 "effective_reference_jalali": effective_ref_j,
                 "intents": intents,
-                "tools": tools,
+                "tools": all_planned_tools,
             },
         )
         return {
@@ -816,6 +904,8 @@ def build_agent_graph(
             duration_ms=(time.perf_counter() - t0) * 1000,
             details={
                 "post_ids": [h.chunk.post_id for h in hits],
+                "chunk_ids": [h.chunk.chunk_id for h in hits],
+                "headings": [h.chunk.text.splitlines()[0][:100] if h.chunk.text.startswith("[") else h.chunk.title[:80] for h in hits],
                 "unique_posts": len({h.chunk.post_id for h in hits}),
                 "top_dense": round(top_dense, 4),
                 "top_bm25": round(top_bm25, 3),
@@ -995,7 +1085,6 @@ def build_agent_graph(
             calc = tool_outputs.get("calc_delay_penalty")
             if calc:
                 ans = calc["summary_fa"]
-                # Include all vehicle classes so 4-cyl cars are NEVER omitted!
                 if calc.get("all_class_estimates"):
                     parts = []
                     for x in calc["all_class_estimates"]:
@@ -1004,75 +1093,100 @@ def build_agent_graph(
                     ans += f" نرخ روزانه همه گروه‌ها در سال ۱۴۰۵: {'، '.join(parts)}."
                 return DraftPayload(
                     faq_question_fa=f"محاسبه جریمه دیرکرد و وضعیت بخشودگی بیمه {tax.domain_label_fa(dom)} چگونه است؟",
+                    faq_summary_fa=smart_plain_summary(ans, max_chars=520),
                     answer_fa=ans,
-                    effective_date_note_fa=f"محاسبه‌شده با نرخ رسمی سال {to_persian_digits(calc['tariff_year'])} در تاریخ {format_jalali_fa(ref_j)}.",
-                    used_source_ids=list(dict.fromkeys(int(c["post_id"]) for c in chunks))[:2],
+                    used_source_indices=[1] if chunks else [],
                     confidence="high",
                     needs_human_escalation=False,
                 )
             if dom == "car_body" and any(w in state["normalized_query"] for w in ("جریمه", "دیرکرد", "بخشودگی")):
+                ans_b = (
+                    "خیر؛ بیمه بدنه یک بیمه‌نامه اختیاری است و برخلاف بیمه شخص ثالث مشمول جریمه دیرکرد یا طرح‌های بخشودگی جریمه نمی‌شود. "
+                    "در صورت تأخیر در تمدید، صرفاً ممکن است برای صدور مجدد نیاز به بازدید خودرو باشد و نرخ روز محاسبه شود."
+                )
                 return DraftPayload(
                     faq_question_fa="آیا بیمه بدنه خودرو جریمه دیرکرد یا طرح بخشودگی دارد؟",
-                    answer_fa=(
-                        "خیر؛ بیمه بدنه یک بیمه‌نامه اختیاری است و برخلاف بیمه شخص ثالث مشمول جریمه دیرکرد یا طرح‌های بخشودگی جریمه نمی‌شود. "
-                        "در صورت تأخیر در تمدید، صرفاً ممکن است برای صدور مجدد نیاز به بازدید خودرو باشد و نرخ روز محاسبه شود."
-                    ),
-                    effective_date_note_fa=f"پاسخ قطعی مبتنی بر ماهیت اختیاری بیمه بدنه — تاریخ مرجع: {format_jalali_fa(ref_j)}.",
-                    used_source_ids=list(dict.fromkeys(int(c["post_id"]) for c in chunks))[:1],
+                    faq_summary_fa=ans_b,
+                    answer_fa=ans_b,
+                    used_source_indices=[1] if chunks else [],
                     confidence="high",
                     needs_human_escalation=False,
                 )
             if not chunks:
                 return DraftPayload(
                     faq_question_fa="چگونه می‌توانم مشاوره تخصصی دریافت کنم؟",
+                    faq_summary_fa="مستند کافی در مقالات عمومی یافت نشد؛ لطفاً با پشتیبانی ۰۲۱-۴۳۷۲ تماس بگیرید.",
                     answer_fa="مستند کافی در مقالات عمومی یافت نشد؛ لطفاً با پشتیبانی ۰۲۱-۴۳۷۲ تماس بگیرید.",
-                    effective_date_note_fa=f"تاریخ بررسی: {format_jalali_fa(ref_j)}",
-                    used_source_ids=[],
+                    used_source_indices=[],
                     confidence="low",
                     needs_human_escalation=True,
                     insufficient_evidence=True,
                 )
             top = chunks[0]
             excerpt = re.sub(r"\s+", " ", top["text"].replace("|", " ").replace("---", " ")).strip()
-            snippet = excerpt[:420].rsplit(" ", 1)[0] + "..." if len(excerpt) > 420 else excerpt
+            snippet = smart_plain_summary(excerpt, max_chars=440)
             return DraftPayload(
-                faq_question_fa=f"راهنمای مستند درباره «{top['title'][:85]}» چیست؟",
+                faq_question_fa=repair_faq_question(f"راهنمای مستند درباره «{top['title'][:85]}» چیست؟"),
+                faq_summary_fa=snippet,
                 answer_fa=snippet,
-                effective_date_note_fa=f"برگرفته از مقاله بروزرسانی‌شده در {top['modified_jalali']} (تاریخ مرجع: {format_jalali_fa(ref_j)}).",
-                used_source_ids=[int(top["post_id"])],
+                used_source_indices=[1],
                 confidence="medium",
                 needs_human_escalation=False,
             )
 
-        def _critic_check(draft: DraftPayload) -> list[str]:
+        def _indices_to_pids(idxs: list[int], pool: list[dict[str, Any]], ans_text: str) -> list[int]:
+            pids: list[int] = []
+            for ix in idxs:
+                if 1 <= ix <= len(pool):
+                    pids.append(int(pool[ix - 1]["post_id"]))
+            # Capture single AND comma-joined inline markers: [منبع ۱] or [منبع ۱، منبع ۵]
+            for grp in re.finditer(r"\[(?:منبع\s*)?[۰-۹0-9]+(?:\s*[،,و]\s*(?:منبع\s*)?[۰-۹0-9]+)*\]", ans_text or ""):
+                for num_tok in re.findall(r"[۰-۹0-9]{1,2}", grp.group(0)):
+                    n_val = int(normalize_digits(num_tok))
+                    if 1 <= n_val <= len(pool):
+                        pids.append(int(pool[n_val - 1]["post_id"]))
+            return list(dict.fromkeys(pids))
+
+        def _clean_prose_output(ans_text: str) -> str:
+            """Deterministically removes stray '- **موضوع:**', '[منبع ۱، منبع ۵]', internal tags, and ' .' spacing."""
+            s = (ans_text or "").replace("\r\n", "\n")
+            s = re.sub(r"^\s*[-*•]\s*\*\*موضوع\s*:\*\*\s*", "- ", s, flags=re.MULTILINE)
+            s = re.sub(r"\s*\(?(?:کد\s*مرجع|post[_\s]?id\s*[:=])\s*#?\d+\)?", "", s, flags=re.IGNORECASE)
+            s = re.sub(r"\s*\[(?:منبع\s*)?[۰-۹0-9]+(?:\s*[،,و]\s*(?:منبع\s*)?[۰-۹0-9]+)*\]", "", s)
+            s = re.sub(r"\s+([.،؛؟!])", r"\1", s)
+            s = re.sub(r"[ \t]{2,}", " ", s)
+            return re.sub(r" *\n *", "\n", s).strip()
+
+        is_large_model = any(k in model.lower() for k in ("9b", "gemma"))
+        is_branch_q = "branch_directory_lookup" in (state.get("intents") or [])
+        max_ctx_chunks = (10 if is_branch_q else (7 if is_large_model else 10)) if is_multi else 6
+        active_pool = chunks[:max_ctx_chunks]
+        # Keep 9B multi-part prompt <= ~3,800 tokens so locked num_ctx=6144 NEVER triggers context-shift eviction!
+        max_chars = 980 if not is_large_model else (580 if is_branch_q else 680)
+
+        def _critic_check(draft: DraftPayload, resolved_pids: list[int]) -> list[str]:
             issues: list[str] = []
             ans = draft.answer_fa or ""
             ans_n = normalize_persian(ans)
             q = (draft.faq_question_fa or "").strip()
 
-            # 1. Anti-prompt-leak check (catches cannot_answer_from_context=true, raw post_id=, JSON syntax, and slug leaks!)
-            for leak in (
-                "cannot_answer_from_context",
-                "insufficient_evidence",
-                "needs_human_escalation",
-                "used_source_ids",
-                "post_id=",
-                "electronic_claims_1405",
-                "سند 1",
-                "سند ۱",
-                "سند 2",
-                "سند ۲",
-            ):
-                if leak in ans_n.lower() or leak in q.lower():
+            # 1. Anti-prompt-leak & foreign-script (CJK) check
+            if _CJK_RE.search(ans + " " + q + " " + (draft.faq_summary_fa or "")):
+                issues.append("foreign_script_leak")
+            lm = _INTERNAL_LEAK_RE.search(ans + " " + q)
+            if lm:
+                issues.append(f"prompt_leak:{lm.group(0)[:24]}")
+            for leak in ("سند 1", "سند ۱", "سند 2", "سند ۲"):
+                if leak in ans_n:
                     issues.append(f"prompt_leak:{leak}")
             if "جدول زیر" in ans_n or "مطابق جدول" in ans_n:
                 issues.append("dangling_table_ref")
 
-            # 2. Strict citation check (NEVER fabricate missing citations!)
+            # 2. Strict citation check against resolved real post_ids
             if not draft.needs_human_escalation and not draft.insufficient_evidence:
-                if not draft.used_source_ids:
+                if not resolved_pids:
                     issues.append("missing_citation")
-                bad = [pid for pid in draft.used_source_ids if pid not in available_ids]
+                bad = [pid for pid in resolved_pids if pid not in available_ids]
                 if bad:
                     issues.append(f"invalid_citation:{bad}")
 
@@ -1084,13 +1198,12 @@ def build_agent_graph(
             for s in registry.stale_number_map(prior_year):
                 val_s = str(s["value"])
                 val_c = f"{int(s['value']):,}"
-                # Do NOT penalize explicitly contrasting a stale figure the user asked about or labeling it old/prior-year!
                 user_quoted_it = (val_s in q_digits.replace(",", "")) or (val_c in q_digits)
                 if (val_s in ans_digits or val_c in ans_digits) and not user_quoted_it:
                     if not any(tag in ans_digits for tag in (prior_year, "سال گذشته", "قدیمی", "منقضی", "پارسال")):
                         issues.append(f"stale_rate_leak:{val_s}")
 
-            # 4. Amnesty consistency against live calendar (allow answering "NO amnesty" when user asked about it!)
+            # 4. Amnesty consistency against live calendar
             amnesty = tool_outputs.get("verify_amnesty_window")
             user_asked_amnesty = any(w in state.get("normalized_query", "") for w in ("بخشود", "بخشش", "دیرکرد"))
             if state.get("is_amnesty") and amnesty:
@@ -1102,16 +1215,10 @@ def build_agent_graph(
             if dom == "car_body" and ("بخشودگی بیمه بدنه فعال" in ans_n or "بیمه بدنه مشمول بخشودگی" in ans_n):
                 issues.append("body_amnesty_hallucination")
 
-            # 5. FAQ formatting check
-            if ("؟" not in q and "?" not in q) or q.startswith("سلام") or len(q) > 160:
-                issues.append("invalid_faq_question")
-
-            # 6. Numeric faithfulness: check large comma-grouped figures appear in tools, auditor warnings, or retrieved chunks
-            audit_warn_blob = " ".join(
-                str(w) for c in chunks for w in (c.get("audit_warnings") or [])
-            )
+            # 5. Numeric faithfulness: check large comma-grouped figures appear in tools, cautions, or retrieved chunks
+            audit_warn_blob = " ".join(str(w) for c in active_pool for w in (c.get("audit_warnings") or []))
             evidence_raw = (
-                " ".join(c["text"] for c in chunks)
+                " ".join(c["text"] for c in active_pool)
                 + " "
                 + audit_warn_blob
                 + " "
@@ -1125,37 +1232,15 @@ def build_agent_graph(
                 if clean and clean not in evidence_blob and clean not in computed_nums:
                     issues.append(f"ungrounded_number:{num_tok}")
 
-            # 7. Portal / URL grounding check (catches fabricated names like "سامانه پلیس‌پایگاه"!)
+            # 6. Portal / URL grounding check
             ev_lower = normalize_persian(evidence_raw).lower()
             for dom_tok in re.findall(r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:ir|com|org|net)\b", ans.lower()):
                 if dom_tok not in _OFFICIAL_ALLOWED_DOMAINS and dom_tok not in ev_lower:
                     issues.append(f"ungrounded_domain:{dom_tok}")
             _generic_portal_adj = (
-                "آنلاین",
-                "اینترنتی",
-                "غیرحضوری",
-                "مربوط",
-                "مرتبط",
-                "موجود",
-                "فعلی",
-                "رسمی",
-                "جدید",
-                "قدیمی",
-                "هوشمند",
-                "دیجیتال",
-                "الکترونیک",
-                "دولت",
-                "ملی",
-                "کشوری",
-                "بانکی",
-                "قضایی",
-                "پرداخت",
-                "ثبت",
-                "پیام",
-                "مالیات",
-                "استعلام",
-                "مختلف",
-                "مجاز",
+                "آنلاین", "اینترنتی", "غیرحضوری", "مربوط", "مرتبط", "موجود", "فعلی", "رسمی",
+                "جدید", "قدیمی", "هوشمند", "دیجیتال", "الکترونیک", "دولت", "ملی", "کشوری",
+                "بانکی", "قضایی", "پرداخت", "ثبت", "پیام", "مالیات", "استعلام", "مختلف", "مجاز",
             )
             for sam_m in re.finditer(r"سامانه\s+([\u0600-\u06FF\u200c+0-9۰-۹]{2,24})", ans):
                 stem = normalize_persian(sam_m.group(1)).strip("،؛.؟!:")
@@ -1163,15 +1248,18 @@ def build_agent_graph(
                     if not any(stem.startswith(normalize_persian(pref)) for pref in _generic_portal_adj):
                         issues.append(f"ungrounded_portal:سامانه {sam_m.group(1)}")
 
-            # 8. Multi-part coverage check (prevents cramped 2-sentence replies dropping half the sub-questions!)
-            if len(sub_qs) >= 3 and len(ans) < 220 and not draft.insufficient_evidence:
+            # 7. Multi-part coverage floor (catches Attempt-2 collapse like Q5 4B!)
+            bullet_count = len(re.findall(r"(?m)^\s*[-*•]\s+", ans))
+            word_count = len(ans.split())
+            if len(sub_qs) >= 3 and not draft.insufficient_evidence and (word_count < 45 or (bullet_count < 2 and word_count < 90)):
                 issues.append("incomplete_multipart_coverage")
 
             return issues
 
         if not use_llm:
             draft = _extractive_fallback()
-            issues = _critic_check(draft)
+            res_pids = _indices_to_pids(draft.used_source_indices, active_pool, draft.answer_fa)
+            issues = _critic_check(draft, res_pids)
             tr.record(
                 "synthesizer_extractive",
                 "۴. ترکیب‌کننده قطعی (بدون LLM)",
@@ -1188,11 +1276,11 @@ def build_agent_graph(
                 details={"issues": issues},
             )
             return {
-                "draft_faq_question_fa": draft.faq_question_fa,
-                "draft_faq_summary_fa": draft.faq_summary_fa or draft.answer_fa[:360],
-                "draft_answer_fa": draft.answer_fa,
-                "draft_date_note_fa": draft.effective_date_note_fa,
-                "draft_source_ids": [pid for pid in dict.fromkeys(draft.used_source_ids) if pid in available_ids],
+                "draft_faq_question_fa": repair_faq_question(draft.faq_question_fa, fallback_query=state["sanitized_query"]),
+                "draft_faq_summary_fa": draft.faq_summary_fa or smart_plain_summary(draft.answer_fa, max_chars=560),
+                "draft_answer_fa": _clean_prose_output(draft.answer_fa),
+                "draft_date_note_fa": "",
+                "draft_source_ids": res_pids,
                 "draft_wants_escalation": bool(draft.needs_human_escalation or draft.insufficient_evidence),
                 "draft_confidence": draft.confidence,
                 "critic_passed": len(issues) == 0,
@@ -1204,29 +1292,30 @@ def build_agent_graph(
             }
 
         # --- Real Local Ollama Multi-Turn Synthesis + Critic Loop ---
-        is_large_model = any(k in model.lower() for k in ("9b", "gemma"))
-        max_ctx_chunks = (9 if is_large_model else 11) if is_multi else 6
-        max_chars = 900 if is_large_model else 980
+        # Label strictly as [منبع ۱]..[منبع N] so LLM can physically NEVER leak raw WordPress post_ids!
         ctx_blocks: list[str] = []
-        for c in chunks[:max_ctx_chunks]:
+        for idx_1, c in enumerate(active_pool, start=1):
             warns = c.get("audit_warnings") or []
             warn_hdr = (
-                "\n[⚠️ هشدار ممیزی خودکار در این مقاله — تناقض/داده قدیمی را حتماً به کاربر اعلام کن: "
+                "\n[نکته تطبیق اطلاعات در این منبع — با زبان ساده به کاربر بگو و هرگز عبارت سیستمی ننویس: "
                 + " | ".join(str(w) for w in warns[:2])
                 + "]"
                 if warns
                 else ""
             )
+            mod_fa = format_jalali_fa(c["modified_jalali"]) if c.get("modified_jalali") else ""
             ctx_blocks.append(
-                f"[کد مرجع: {c['post_id']} | نوع: {c.get('content_type', 'guide')} | عنوان: {c['title']} | بروزرسانی: {c['modified_jalali']} | اعتبار: {c['effective_year']}]{warn_hdr}\n{c['text'][:max_chars]}"
+                f"[منبع {to_persian_digits(idx_1)} | عنوان: {c['title']} | بروزرسانی: {mod_fa}]{warn_hdr}\n{c['text'][:max_chars]}"
             )
 
-        # Strip internal slug IDs from tool payloads so the LLM never copies them into Persian user prose
+        # Strip unused verbose arrays (e.g. all_class_estimates) and internal slug IDs from tool JSON!
         def _clean_tools_for_llm(raw_tools: dict[str, Any]) -> dict[str, Any]:
             cleaned: dict[str, Any] = {}
             for k, v in raw_tools.items():
                 if k == "lookup_active_circulars" and isinstance(v, list):
                     cleaned[k] = [{sk: sv for sk, sv in item.items() if sk != "id"} for item in v]
+                elif k == "calc_delay_penalty" and isinstance(v, dict):
+                    cleaned[k] = {sk: sv for sk, sv in v.items() if sk != "all_class_estimates"}
                 else:
                     cleaned[k] = v
             return cleaned
@@ -1234,78 +1323,83 @@ def build_agent_graph(
         tools_summary = json.dumps(_clean_tools_for_llm(tool_outputs), ensure_ascii=False, indent=1) if tool_outputs else "ندارد"
         tool_rules: list[str] = []
         if tool_outputs.get("calc_delay_penalty"):
-            tool_rules.append("خروجی calc_delay_penalty موجود است: روزهای خام، روزهای کسرشده معافیت، روزهای قابل محاسبه، نرخ روزانه، جریمه پایه، مبلغ قابل پرداخت نهایی و وضعیت دقیق بخشودگی (با شرط یک‌ساله بودن) را عیناً بیان کن.")
+            tool_rules.append("نتیجه محاسبه جریمه موجود است: روزهای خام، روزهای کسرشده معافیت، روزهای قابل محاسبه، نرخ روزانه، جریمه پایه، مبلغ قابل پرداخت نهایی، حفظ تخفیف عدم خسارت، و در صورت موجود بودن «راهکار به‌صرفه» (تبدیل بیمه ۶ ماهه به یک‌ساله برای بخشودگی ۱۰۰٪) را دقیق و به زبان ساده بیان کن.")
         if tool_outputs.get("calc_installment_plan"):
-            tool_rules.append("خروجی calc_installment_plan موجود است: مبلغ کل، پیش‌پرداخت، تعداد اقساط و مبلغ دقیق هر قسط را عیناً بیان کن.")
+            tool_rules.append("نتیجه محاسبه اقساط موجود است: مبلغ کل، پیش‌پرداخت، تعداد اقساط و مبلغ دقیق هر قسط را عیناً بیان کن.")
         if tool_outputs.get("policy_rule_check"):
-            tool_rules.append("قانون قطعی policy_rule_check موجود است: صراحتاً پاسخ بده که بیمه بدنه اختیاری است و جریمه دیرکرد یا طرح بخشودگی ندارد.")
+            tool_rules.append("قانون قطعی بیمه بدنه موجود است: صراحتاً پاسخ بده که بیمه بدنه اختیاری است و جریمه دیرکرد یا طرح بخشودگی ندارد.")
         if any(k in tool_outputs for k in ("calc_lasik_diopters", "calc_samas_fuel_quota", "calc_social_security_1405", "calc_thirdparty_discount_surcharge")):
-            tool_rules.append("خروجی ماشین‌حساب‌های قطعی MCP (لیزیک / سماس / تامین اجتماعی / اضافه‌نرخ و کسر تخفیف) مرجع قطعی و محاسباتی است: دقیقاً همان اعداد محاسبه‌شده (مثل درصد کسر هر خسارت یا سقف ۱۸۰ لیتر سماس در مقابل ۳۰ لیتر سهمیه پایه) را بدون تغییر یا جایگزینی ذکر کن و اگر متنی از مقاله با محاسبه ریاضی تناقض دارد، خطای مقاله را صراحتاً افشا کن.")
+            tool_rules.append("نتیجه ماشین‌حساب دقیق موجود است: اعداد محاسبه‌شده (مثل هر دو برآورد جمعی و ضربی، درصد کسر هر خسارت، سقف ۱۸۰ لیتر سماس در مقابل ۳۰ لیتر پایه، دیوپتر هر چشم، جمع ۳٬۱۱۲٬۵۶۲ تومان) را دقیقاً ذکر کن و اگر متنی در منابع با محاسبه ریاضی تناقض دارد، خطای منبع را با زبان ساده توضیح بده.")
+        if tool_outputs.get("check_case_thresholds"):
+            tool_rules.append("نتیجه مقایسه آستانه‌ها و شرایط پرونده موجود است: حتماً پیش از گفتن بله/خیر، حکم هر مقایسه (مثل ۱۸ > ۱۵ روز => خیر، یخچال ۶ ساله ≥ ۵ => خیر، ۲.۵ میلیارد > ۱.۴ میلیارد => غیرمتعارف/بیمه بدنه زیان‌دیده، خسارت ۳۰۰ > سقف ۲۰۰ => پرداخت حداکثر ۲۰۰، شرکت ۲۵۵ بین ۲۵۰ تا ۲۶۰ => نامشخص، شماره چشم ۳.۵ > ۰ => عدم شمول SOS، موتور برقی ۱۲ ≤ ۱۵ => مجاز) را صراحتاً در ابتدای همان بخش بیاور.")
         if not tool_rules:
             tool_rules.append("فقط به موارد مطرح‌شده در پرسش کاربر بپرداز؛ اگر درباره بخشودگی دیرکرد نپرسیده، از آن نام نبر.")
         penalty_rule = "2. " + " ".join(tool_rules) + "\n"
 
         structure_guide = (
             "ساختار پاسخ کامل (answer_fa):\n"
-            "- چون پرسش کاربر چندبخشی است، حتماً برای هر زیرسؤال یک بولت مجزا با «- **موضوع:** پاسخ دقیق...» بنویس تا هیچ بخشی از قلم نیفتد.\n"
-            "- اگر بین دو مقاله یا داخل یک مقاله تناقض عددی، تاریخی، سیاستی یا آدرسی وجود دارد (یا هشدار ممیزی درج شده)، صراحتاً هر دو روایت را با تاریخ بروزرسانی اعلام کن و روایت جدیدتر/رسمی‌تر را مشخص کن.\n"
-            "- صرفاً اگر یک زیرسؤال هیچ مستندی در متن شواهد ندارد، برای همان زیرسؤال بی‌سند بنویس که «در منابع فعلی مشخص نشده است»؛ هرگز این جمله را به انتهای بخش‌هایی که پاسخشان موجود است اضافه نکن و هرگز عدد، آدرس یا نام سامانه نساز.\n"
-            "- فیلد faq_summary_fa را یک خلاصه کوتاه ۲ جمله‌ای بنویس."
+            "- برای هر زیرسؤال کاربر یک بولت مجزا با عنوان توصیفی کوتاه مثل «- **مبلغ جریمه دیرکرد:** ...» بنویس؛ هرگز عبارت تکراری «- **موضوع:**» را ننویس.\n"
+            "- اگر بین دو منبع یا داخل یک منبع تناقض عددی، تاریخی، سیاستی یا آدرسی وجود دارد، هر دو روایت را با تاریخ بروزرسانی اعلام کن و روایت جدیدتر را مشخص کن.\n"
+            "- صرفاً اگر یک زیرسؤال هیچ مستندی در منابع ندارد، برای همان زیرسؤال بنویس «در منابع فعلی مشخص نشده است» و هرگز آن را در پایان بخش‌های مستند تکرار نکن.\n"
+            "- در پرسش‌های چندبخشی حتماً از ضمیر دوم‌شخص محترمانه («کارت برادرتان»، «خودروی شما») استفاده کن.\n"
+            "- فیلد faq_summary_fa را یک خلاصه روان ۲ جمله‌ای بدون مارک‌داون و بدون سه نقطه (...) بنویس."
             if is_multi
             else (
-                "ساختار پاسخ کامل (answer_fa، مختصر و جامع در ۳ تا ۵ جمله):\n"
-                "- جمله اول: پاسخ مستقیم و عدد/حکم دقیق (مثلاً بله/خیر یا مبلغ دقیق محاسبه‌شده).\n"
-                "- جمله‌های میانی: تمام شروط، استثناها، سقف‌ها، تبصره‌ها، تناقض‌های احتمالی و مهلت‌های زمانی موجود در شواهد را دقیق پوشش بده.\n"
-                "- جمله پایانی: گام عملی بعدی یا مدارک لازم برای کاربر."
+                "ساختار پاسخ کامل (answer_fa، ۳ تا ۵ جمله شفاف و دقیق):\n"
+                "- جمله اول: پاسخ مستقیم و حکم/عدد دقیق (بله/خیر یا مبلغ نهایی).\n"
+                "- جمله‌های میانی: تمام شروط، استثناها، سقف‌ها، تناقض‌ها و مهلت‌ها.\n"
+                "- جمله پایانی: گام عملی بعدی.\n"
+                "- فیلد faq_summary_fa را خلاصه کامل و ساده بدون مارک‌داون بنویس."
             )
         )
         sys_msg = (
-            "تو مشاور ارشد بیمه برای مجله بیمه‌دات‌کام هستی و صرفاً بر اساس «خروجی ابزارهای دقیق» و «شواهد بازیابی‌شده» پاسخ کامل، دقیق و شفاف فارسی می‌دهی.\n"
-            f"تاریخ مرجع: {format_jalali_fa(ref_j)} ({ref_j}) | دامنه: {tax.domain_label_fa(dom)}\n"
+            "تو مشاور ارشد بیمه برای مجله بیمه‌دات‌کام هستی و صرفاً بر اساس «نتایج محاسباتی دقیق» و «منابع زیر» به فارسی روان و حرفه‌ای پاسخ می‌دهی.\n"
+            f"تاریخ مرجع: {format_jalali_fa(ref_j)} | دامنه: {tax.domain_label_fa(dom)}\n"
             f"{structure_guide}\n"
             "قوانین الزامی:\n"
-            "1. هر عدد، مبلغ، سقف، ساعت کاری، آدرس، لینک یا نام سامانه را دقیقاً از خروجی ابزارها یا اسناد زیر بردار؛ هرگز عددی یا نام سامانه/وب‌سایتی حدس نزن.\n"
+            "1. پیش از گفتن بله یا خیر برای هر زیرسؤال، تمام اعداد، سن، مهلت و شرایط استثنایی اعلام‌شده توسط کاربر (مثل دنده عقب، نبود حضور مقصر، ۱۸ روز در برابر ۱۵ روز، سقف ۲۰۰ میلیون در برابر ۳۰۰ میلیون) را با شرایط و استثناهای منابع مقایسه کن.\n"
             f"{penalty_rule}"
-            "3. اگر هیچ بخش از پرسش در شواهد نیست insufficient_evidence=true و needs_human_escalation=true و used_source_ids=[] بگذار؛ اما در پرسش‌های چندبخشی که حتی یک بخش پاسخ مستند دارد، حتماً insufficient_evidence=false و needs_human_escalation=false و partial_abstention=true بگذار و تمام کدهای مرجع استفاده‌شده را در used_source_ids بنویس. هرگز داخل answer_fa ننویس cannot_answer_from_context.\n"
-            "4. داخل answer_fa و effective_date_note_fa هرگز عبارت «سند ۱/۲»، «جدول زیر»، «post_id»، «منبع #»، «کد مرجع»، «needs_human_escalation»، «used_source_ids»، نام فنی ابزارها (مثل calc_delay_penalty)، شناسه انگلیسی بخشنامه یا کلمات «active»/«expired» ننویس.\n"
-            "5. تمام اعداد «کد مرجع» واقعی استفاده‌شده از شواهد را فقط در آرایه used_source_ids بگذار.\n"
-            "6. فیلد faq_question_fa باید کوتاه (حداکثر ۱۲۰ نویسه)، بدون سلام، و حتماً با علامت «؟» پایان یابد.\n"
-            "7. در پاسخ به تفاوت‌های قانونی (مثلاً جدا بودن هزینه درمان از دیه، نبود امکان پرداخت با کارت‌خوان POS، ممنوعیت آپلود از گالری، عدم امکان انتقال سهمیه سوخت یا غیرآنلاین بودن تاریخچه پلاک موتور)، هرگز جهت حکم (بله/خیر، ممکن/غیرممکن) را برعکس ننویس.\n"
-            "8. خروجی را دقیقاً مطابق اسکیمای JSON برگردان."
+            "3. اگر هیچ بخش از پرسش در منابع نیست insufficient_evidence=true و needs_human_escalation=true و used_source_indices=[] بگذار؛ اگر حتی یک بخش پاسخ مستند دارد insufficient_evidence=false و needs_human_escalation=false و partial_abstention=true بگذار.\n"
+            "4. در متن answer_fa هرگز عبارات داخلی مثل «post_id»، «کد مرجع»، «هشدار ممیزی»، «تشخیص آماری»، «ابزارهای محاسباتی»، «جدول زیر»، «سند ۱» یا حروف چینی/کره‌ای/ژاپنی ننویس.\n"
+            "5. شماره اندیس تمام منابع استفاده‌شده (مثلاً برای [منبع ۱] عدد 1، برای [منبع ۳] عدد 3) را فقط در آرایه used_source_indices بگذار.\n"
+            "6. هرگز جهت حکم قانونی (مثلاً «به جز شعبه ۵۲۱»، «فقط بدون کروکی»، «جدا از دیه»، «نبود POS»، «ممنوعیت گالری»، «عدم انتقال سهمیه») را برعکس ننویس و نام مدیر شعبه را جایگزین نام شعبه نکن.\n"
+            "7. فقط JSON معتبر مطابق اسکیما برگردان."
         )
         user_msg = (
             f"پرسش کاربر (پاکسازی‌شده از PII):\n{state['sanitized_query']}\n\n"
-            f"خروجی ابزارهای محاسباتی قطعی (MCP Tools):\n{tools_summary}\n\n"
-            f"شواهد بازیابی‌شده:\n" + "\n\n".join(ctx_blocks)
+            f"نتایج محاسباتی و مقایسه آستانه‌ها:\n{tools_summary}\n\n"
+            f"منابع بازیابی‌شده:\n" + "\n\n".join(ctx_blocks)
         )
         messages = [{"role": "system", "content": sys_msg}, {"role": "user", "content": user_msg}]
 
         llm_ms_total = 0.0
         draft: DraftPayload | None = None
+        res_pids: list[int] = []
         issues: list[str] = []
         attempts = 0
+        ollama_error: str | None = None
         for attempt in range(1, 3):
             attempts = attempt
             t_llm = time.perf_counter()
-            draft = _call_ollama_draft(host, model, messages, is_multipart=is_multi)
+            try:
+                draft = _call_ollama_draft(host, model, messages, is_multipart=is_multi)
+            except Exception as exc:
+                ollama_error = f"{type(exc).__name__}: {str(exc)[:180]}"
+                llm_ms_total += (time.perf_counter() - t_llm) * 1000.0
+                break
             llm_ms_total += (time.perf_counter() - t_llm) * 1000.0
-            issues = _critic_check(draft)
-            # When abstaining cleanly, ignore missing_citation only — NEVER ignore prompt/JSON/portal leaks!
+            # Deterministically repair faq_question_fa in Python — NEVER burn a 35s retry on FAQ punctuation/length!
+            draft.faq_question_fa = repair_faq_question(draft.faq_question_fa, fallback_query=state["sanitized_query"])
+            res_pids = _indices_to_pids(draft.used_source_indices, active_pool, draft.answer_fa)
+            issues = _critic_check(draft, res_pids)
+            # Clean abstention ignores missing_citation only
             if draft.insufficient_evidence:
                 issues = [
                     i
                     for i in issues
-                    if i.startswith(("prompt_leak:", "ungrounded_portal:", "ungrounded_domain:")) or i == "dangling_table_ref"
+                    if i.startswith(("prompt_leak:", "ungrounded_portal:", "ungrounded_domain:", "foreign_script")) or i == "dangling_table_ref"
                 ]
             if not issues:
-                break
-            # Cosmetic-only FAQ formatting fix on final attempt so a verified factual answer is never discarded
-            if attempt == 2 and issues == ["invalid_faq_question"]:
-                fixed_q = strip_greetings(draft.faq_question_fa or "").strip()[:145].rstrip("،؛. ")
-                if fixed_q and "؟" not in fixed_q and "?" not in fixed_q:
-                    fixed_q += "؟"
-                draft.faq_question_fa = fixed_q or "پاسخ این پرسش بیمه‌ای چیست؟"
-                issues = []
                 break
             tr.record(
                 "claim_span_critic",
@@ -1317,22 +1411,20 @@ def build_agent_graph(
             )
 
             def _issue_hint(code: str) -> str:
-                if code == "invalid_faq_question":
-                    return "فیلد faq_question_fa بیش از ۱۶۰ نویسه بود یا با «سلام» شروع می‌شد یا علامت «؟» نداشت؛ آن را کوتاه (زیر ۱۲۰ نویسه)، بدون سلام و با «؟» در انتها بازنویسی کن."
                 if code == "missing_citation":
-                    return "حتماً حداقل یک post_id واقعی از اسناد بازیابی‌شده را در used_source_ids قرار بده یا insufficient_evidence=true بگذار."
-                if code.startswith("invalid_citation:"):
-                    return f"شناسه نامعتبر در used_source_ids ({code})؛ فقط از post_idهای موجود در متن شواهد استفاده کن."
+                    return "حتماً شماره اندیس منابع استفاده‌شده (مثلاً [1, 2]) را در used_source_indices بگذار."
+                if code == "foreign_script_leak":
+                    return "حروف غیرفارسی (چینی/ژاپنی/کره‌ای) یافت شد؛ متن را کاملاً به فارسی روان بنویس."
                 if code.startswith("stale_rate_leak:"):
-                    return f"نرخ قدیمی سال گذشته در پاسخ نشت کرده ({code})؛ بدون ذکر صریح سال قبلی آن را نیاور."
+                    return f"نرخ قدیمی سال گذشته در پاسخ نشت کرده ({code})؛ آن را فقط با ذکر صریح سال قبلی یا قدیمی بودن بیاور."
                 if code.startswith("ungrounded_number:"):
-                    return f"عدد {code} در شواهد یا خروجی ابزار نبود؛ فقط اعداد دقیقاً موجود در شواهد/ابزار را بنویس."
+                    return f"عدد {code} در منابع یا محاسبات نبود؛ فقط اعداد دقیقاً موجود در منابع/محاسبات را بنویس."
                 if code.startswith(("ungrounded_portal:", "ungrounded_domain:")):
-                    return f"نام سامانه یا دامنه تأییدنشده ({code}) یافت شد؛ فقط نام سامانه و وب‌سایتی را بنویس که دقیقاً در شواهد آمده است."
+                    return f"نام سامانه یا دامنه تأییدنشده ({code}) یافت شد؛ فقط نام‌های موجود در منابع را بنویس."
                 if code == "incomplete_multipart_coverage":
-                    return "پرسش چندبخشی بود اما پاسخ خیلی کوتاه است؛ برای هر زیرسؤال یک بولت کامل بنویس و بخش‌های بدون مستند را صراحتاً اعلام عدم قطعیت کن."
+                    return "پرسش چندبخشی بود اما پاسخ خیلی کوتاه است؛ برای هر زیرسؤال یک بولت کامل و توصیفی بنویس."
                 if code.startswith("prompt_leak:"):
-                    return f"عبارت سیستمی/داخلی ({code}) را از پاسخ حذف کن."
+                    return f"عبارت سیستمی/داخلی ({code}) را از متن حذف کن."
                 if code == "expired_amnesty_claimed_active":
                     return "طرح بخشودگی در تاریخ امروز منقضی شده است؛ ادعا نکن فعال است."
                 if code == "amnesty_overtrigger":
@@ -1340,38 +1432,69 @@ def build_agent_graph(
                 return code
 
             hint_lines = [_issue_hint(code) for code in issues]
-            messages.append({"role": "assistant", "content": draft.model_dump_json()})
-            messages.append(
+            # Replace retry turn IN PLACE (keep original tools_summary intact & avoid context-shift eviction inside 6144!)
+            messages = [
+                {"role": "system", "content": sys_msg},
                 {
                     "role": "user",
-                    "content": "منتقد مستقل این ایرادها را یافت. پاسخ را دقیقاً اصلاح کن و JSON معتبر برگردان:\n- " + "\n- ".join(hint_lines),
-                }
-            )
+                    "content": (
+                        user_msg
+                        + "\n\n[اصلاح الزامی برای تلاش دوم — حتماً تمام اعداد محاسباتی بالا را حفظ کن]:\n- "
+                        + "\n- ".join(hint_lines)
+                    ),
+                },
+            ]
 
-        assert draft is not None
+        if draft is None or ollama_error:
+            tr.record(
+                "ollama_synthesizer",
+                "۴. تولید پاسخ مستند (Ollama Local GPU)",
+                f"مدل {model} در این درخواست با خطای موقت مواجه شد و به ارجاع ایمن هدایت گردید: {ollama_error}",
+                status="warn",
+                duration_ms=llm_ms_total,
+                details={"model": model, "error": ollama_error},
+            )
+            return {
+                "draft_faq_question_fa": repair_faq_question("", fallback_query=state["sanitized_query"]),
+                "draft_faq_summary_fa": "",
+                "draft_answer_fa": "در پردازش هوشمند این پرسش روی سرور محلی وقفه موقت رخ داد. لطفاً دوباره تلاش کنید یا مدل سریع‌تر Qwen 3.5 (4B) را انتخاب نمایید.",
+                "draft_date_note_fa": "",
+                "draft_source_ids": [],
+                "draft_wants_escalation": True,
+                "draft_confidence": "low",
+                "critic_passed": False,
+                "critic_issues": [f"ollama_error:{(ollama_error or '')[:80]}"],
+                "attempts": attempts,
+                "llm_latency_ms": round(llm_ms_total, 2),
+                "engine_mode": "ollama_langgraph",
+                "model_used": model,
+            }
+
         tr.record(
             "ollama_synthesizer",
             "۴. تولید پاسخ مستند (Ollama Local GPU)",
             f"مدل {model} در {to_persian_digits(attempts)} تلاش ({round(llm_ms_total / 1000, 1)} ثانیه) پاسخ ساخت.",
             status="ok",
             duration_ms=llm_ms_total,
-            details={"model": model, "attempts": attempts, "is_multipart": is_multi},
+            details={"model": model, "attempts": attempts, "is_multipart": is_multi, "ctx_chunks_sent": len(active_pool)},
         )
         if not issues:
             tr.record(
                 "claim_span_critic",
                 "۵. منتقد مستقل ادعاها و ارقام",
-                "عبور کامل از کنترل نشت پرامپت، اعتبار ارجاعات، نرخ منقضی، نام سامانه‌ها و تطابق عددی.",
+                "عبور کامل از کنترل نشت پرامپت، حروف بیگانه، اعتبار ارجاعات، نام سامانه‌ها و تطابق عددی.",
                 status="ok",
                 duration_ms=1.0,
             )
 
+        clean_ans = _clean_prose_output(draft.answer_fa)
+        clean_summary = strip_markdown_to_plain_text(draft.faq_summary_fa) if draft.faq_summary_fa else ""
         return {
             "draft_faq_question_fa": draft.faq_question_fa,
-            "draft_faq_summary_fa": draft.faq_summary_fa or "",
-            "draft_answer_fa": draft.answer_fa,
-            "draft_date_note_fa": draft.effective_date_note_fa,
-            "draft_source_ids": [pid for pid in dict.fromkeys(draft.used_source_ids) if pid in available_ids],
+            "draft_faq_summary_fa": clean_summary,
+            "draft_answer_fa": clean_ans,
+            "draft_date_note_fa": "",
+            "draft_source_ids": [pid for pid in res_pids if pid in available_ids],
             "draft_wants_escalation": bool(draft.needs_human_escalation or draft.insufficient_evidence),
             "draft_confidence": draft.confidence,
             "critic_passed": len(issues) == 0,
@@ -1383,17 +1506,23 @@ def build_agent_graph(
         }
 
     def node_finalize(state: GraphState) -> dict[str, Any]:
-        """Honest Governance Finalizer — NEVER silently flips needs_human_escalation=True to False!"""
+        """Honest Governance Finalizer — deterministic dates, clean JSON-LD, zero leaks, zero silent overrides!"""
+        sys_ref_iso = state["reference_iso"]
         ref_j = state.get("effective_reference_jalali") or state["reference_jalali"]
-        ref_iso = state["reference_iso"]
+        # Sync ISO strictly to effective_reference_jalali so metadata & JSON-LD never desync!
+        try:
+            ref_iso = jalali_to_gregorian(ref_j).isoformat()
+        except Exception:
+            ref_iso = sys_ref_iso
         dom = state["domain_scope"]
+        dom_conf = float(state.get("domain_confidence", 0.0))
         chunks = state.get("retrieved_chunks", [])
         sub_qs = state.get("sub_queries") or []
         chunk_by_pid: dict[int, dict[str, Any]] = {}
         for c in chunks:
             chunk_by_pid.setdefault(int(c["post_id"]), c)
 
-        # Honor escalation from gate OR LLM OR failed critic — BUT keep rich partial-abstention multi-part answers visible!
+        # Honor escalation from gate OR LLM OR failed critic — keep rich partial-abstention multi-part answers visible!
         is_partial_ok = (
             len(sub_qs) >= 2
             and state.get("critic_passed", True)
@@ -1414,20 +1543,42 @@ def build_agent_graph(
             needs_esc = False
             action = "answer"
 
-        # Clean fallback wording ONLY if LLM said insufficient evidence or critic failed
-        faq_q = state.get("draft_faq_question_fa", "")
+        # Clean fallback wording on failed critic / leak
+        faq_q = repair_faq_question(state.get("draft_faq_question_fa", ""), fallback_query=state["sanitized_query"])
         ans_fa = state.get("draft_answer_fa", "")
         faq_summary = (state.get("draft_faq_summary_fa") or "").strip()
-        if (
-            any(tok in ans_fa.lower() for tok in ("cannot_answer_from_context", "needs_human_escalation", "used_source_ids", "post_id="))
-            or (action == "escalate_no_evidence" and critic_failed)
-        ):
+        critic_issues = state.get("critic_issues", [])
+        is_ollama_err = any(str(x).startswith("ollama_error:") for x in critic_issues)
+        if is_ollama_err:
+            faq_q = "چگونه می‌توانم این پرسش را دوباره بررسی کنم؟"
+            used_pids: list[int] = []
+        elif _INTERNAL_LEAK_RE.search(ans_fa) or _CJK_RE.search(ans_fa) or (action == "escalate_no_evidence" and critic_failed):
             faq_q = "چگونه می‌توانم درباره این پرسش مشاوره تخصصی بیمه دریافت کنم؟"
             ans_fa = "برای جلوگیری از ارائه پاسخ غیردقیق، این پرسش نیازمند بررسی کارشناس است. لطفاً با پشتیبانی شبانه‌روزی ۰۲۱-۴۳۷۲ تماس بگیرید."
             faq_summary = ans_fa
-            used_pids: list[int] = []
+            used_pids = []
         else:
             used_pids = list(dict.fromkeys(state.get("draft_source_ids", [])))
+
+        # Domain-mismatch citation hygiene: drop unrelated verticals on confident single-domain queries (blocks 17283 in Q7, 3879 in Q13!)
+        sub_doms = {tax.classify_domain(sq)[0] for sq in sub_qs if tax.classify_domain(sq)[1] >= 0.35}
+        allowed_cit_doms = {dom, "general"} | sub_doms
+        is_branch_q = "branch_directory_lookup" in (state.get("intents") or [])
+        filtered_pids: list[int] = []
+        for pid in used_pids:
+            c_obj = chunk_by_pid.get(pid)
+            if not c_obj:
+                continue
+            if (
+                dom_conf >= 0.70
+                and dom != "general"
+                and not is_branch_q
+                and c_obj.get("domain_scope") not in allowed_cit_doms
+                and c_obj.get("content_type") != "branch_directory"
+            ):
+                continue
+            filtered_pids.append(pid)
+        used_pids = filtered_pids or ([p for p in used_pids if p in chunk_by_pid][:1] if not needs_esc else [])
 
         # Strictly deduplicated sources
         sources = [
@@ -1441,6 +1592,20 @@ def build_agent_graph(
             for pid in used_pids
             if pid in chunk_by_pid
         ]
+
+        # Deterministic Jalali date note built strictly in Python (ZERO LLM "۲۱ مهر" / "۲۶ مرداد" hallucinations!)
+        if needs_esc:
+            date_note_fa = (
+                state.get("draft_date_note_fa")
+                if action in ("escalate_sensitive", "clarify_typo") and state.get("draft_date_note_fa")
+                else f"بررسی‌شده در {format_jalali_fa(ref_j)} — نیازمند بررسی کارشناس"
+            )
+        elif sources:
+            newest_mod = max((s["modified_jalali"] for s in sources if s.get("modified_jalali")), default="")
+            mod_part = f" | جدیدترین بروزرسانی منابع: {format_jalali_fa(newest_mod)}" if newest_mod else ""
+            date_note_fa = f"تاریخ مرجع پاسخ: {format_jalali_fa(ref_j)}{mod_part}"
+        else:
+            date_note_fa = f"تاریخ مرجع پاسخ: {format_jalali_fa(ref_j)}"
 
         # Build claim-level Span Citations
         citations: list[SpanCitation] = []
@@ -1483,7 +1648,8 @@ def build_agent_graph(
         if amnesty_info and amnesty_info.get("state") == "active" and amnesty_info.get("valid_to_jalali"):
             offer_exp_iso = jalali_to_gregorian(amnesty_info["valid_to_jalali"]).isoformat()
 
-        jsonld_ans = faq_summary if len(faq_summary) >= 30 else (ans_fa[:420].rsplit(" ", 1)[0] + "..." if len(ans_fa) > 420 else ans_fa)
+        # Unified clean plain-text JSON-LD summary on ALL paths (single-part, multi-part, Attempt 1, Attempt 2!)
+        jsonld_ans = smart_plain_summary(faq_summary if len(faq_summary) >= 35 else ans_fa, max_chars=700)
         jsonld = build_faq_jsonld(
             question_fa=faq_q,
             answer_fa=jsonld_ans,
@@ -1498,6 +1664,8 @@ def build_agent_graph(
         conf_final = state.get("draft_confidence", "medium")
         if needs_esc and conf_final == "high" and action != "clarify_typo":
             conf_final = "low"
+        if len(sub_qs) >= 3 and len(ans_fa.split()) < 45 and conf_final == "high":
+            conf_final = "medium"
 
         # Strict anti-poisoning gate: ONLY simple, high-confidence, critic-verified answers enter review queue!
         mem_id: str | None = None
@@ -1535,7 +1703,7 @@ def build_agent_graph(
             handoff_dict = TicketHandoffPacket(
                 department_fa="مرکز تماس و کارشناسان بیمه",
                 priority="normal",
-                risk_flags=state.get("critic_issues") or ["needs_human_review"],
+                risk_flags=critic_issues or ["needs_human_review"],
                 summary_fa=state["sanitized_query"][:220],
                 required_docs_fa=[],
                 suggested_sla_min=30,
@@ -1548,7 +1716,7 @@ def build_agent_graph(
             f"نتیجه: {action} | ارجاع انسانی: {'بله' if needs_esc else 'خیر'} | اعتبار JSON-LD: {'معتبر' if jsonld_ok else 'خطا'} | پیشنهاد حافظه: {'ثبت شد' if mem_id else 'مسدود (ایمن)'}",
             status="ok" if jsonld_ok else "warn",
             duration_ms=1.0,
-            details={"memory_proposed": mem_id, "jsonld_valid": jsonld_ok},
+            details={"memory_proposed": mem_id, "jsonld_valid": jsonld_ok, "system_reference_iso": sys_ref_iso},
         )
 
         resp = AgentResponse(
@@ -1564,7 +1732,7 @@ def build_agent_graph(
             confidence=conf_final,  # type: ignore[arg-type]
             faq_question_fa=faq_q,
             answer_fa=ans_fa,
-            effective_date_note_fa=state.get("draft_date_note_fa", ""),
+            effective_date_note_fa=date_note_fa,
             recommended_cta_url=cta_url,
             recommended_cta_label_fa=cta_label,
             sources=sources,

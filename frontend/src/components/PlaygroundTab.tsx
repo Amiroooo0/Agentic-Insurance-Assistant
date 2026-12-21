@@ -63,7 +63,7 @@ export function PlaygroundTab({
         const res = await fetch(`${sidecarUrl.replace(/\/$/, "")}/api/v1/ask`, {
           method: "POST",
           headers,
-          signal: AbortSignal.timeout(120000),
+          signal: AbortSignal.timeout(150000),
           body: JSON.stringify({
             query: q,
             reference_jalali: refDate,

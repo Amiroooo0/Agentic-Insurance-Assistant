@@ -255,14 +255,244 @@ def calc_thirdparty_surcharges_and_discount(query: str) -> dict[str, Any] | None
     return out
 
 
+def check_case_thresholds(query: str) -> dict[str, Any] | None:
+    """Deterministic user-fact vs. statutory-threshold comparator (zero LLM mental math)."""
+    q = normalize_persian(normalize_digits(query)).replace("٫", ".").replace("٬", "").replace(",", "")
+    checks: list[dict[str, Any]] = []
+    computed: list[str] = []
+
+    # 1. Power-surge / Tavanir 15-day filing deadline & 5-year appliance cap
+    if any(w in q for w in ("توانیر", "نوسان برق", "اداره برق", "سوخت")):
+        m_days = re.search(r"(\d{1,3})\s*روز\s*پیش", q)
+        if m_days:
+            elapsed = int(m_days.group(1))
+            eligible = elapsed <= 15
+            checks.append(
+                {
+                    "rule": "tavanir_15_day_deadline",
+                    "user_value": elapsed,
+                    "threshold": 15,
+                    "eligible": eligible,
+                    "verdict_fa": (
+                        f"مهلت ۱۵ روزه توانیر: {elapsed} روز گذشته ≤ ۱۵ روز => در مهلت مجاز."
+                        if eligible
+                        else f"مهلت ۱۵ روزه توانیر: {elapsed} روز گذشته > ۱۵ روز => خارج از مهلت قانونی (پاسخ: خیر)."
+                    ),
+                }
+            )
+            computed.extend([str(elapsed), "15"])
+        if any(w in q for w in ("سیم کشی داخلی", "سیم‌کشی داخلی")):
+            checks.append(
+                {
+                    "rule": "tavanir_internal_wiring_exclusion",
+                    "eligible": False,
+                    "verdict_fa": "استثنای توانیر: خسارت ناشی از سیم‌کشی داخلی ساختمان تحت پوشش سامانه توانیر نیست.",
+                }
+            )
+        m_app = re.search(r"(?:یخچال|تلویزیون|لباسشویی|لوازم خانگی)[^؛.؟\n]{0,18}?(\d{1,2})\s*ساله", q)
+        if m_app:
+            age = int(m_app.group(1))
+            checks.append(
+                {
+                    "rule": "home_appliance_5yr_cap",
+                    "user_value": age,
+                    "threshold": 5,
+                    "eligible": age < 5,
+                    "verdict_fa": (
+                        f"سقف سنی بیمه لوازم خانگی: {age} سال < ۵ سال => تحت پوشش."
+                        if age < 5
+                        else f"سقف سنی بیمه لوازم خانگی: {age} سال ≥ ۵ سال => فاقد پوشش (پاسخ: خیر)."
+                    ),
+                }
+            )
+            computed.extend([str(age), "5"])
+
+    # 2. Third-party claim vs. purchased policy limit & 1.4B Toman conventional-car threshold (1405)
+    if any(w in q for w in ("تعهد مالی", "خسارت مالی", "لوکس", "غیرمتعارف", "افت قیمت")):
+        m_val = re.search(r"ارزش\s*(\d+(?:\.\d+)?)\s*میلیارد(?:\s*و\s*(\d+)\s*میلیون)?", q)
+        if m_val:
+            val_m = int(round(float(m_val.group(1)) * 1000)) + (int(m_val.group(2)) if m_val.group(2) else 0)
+            is_lux = val_m > 1400
+            checks.append(
+                {
+                    "rule": "conventional_car_cap_1405",
+                    "user_value_million": val_m,
+                    "threshold_million": 1400,
+                    "is_non_conventional_luxury": is_lux,
+                    "verdict_fa": (
+                        f"آستانه خودروی متعارف ۱۴۰۵ (۱.۴ میلیارد تومان): ارزش {val_m:,} میلیون > ۱٬۴۰۰ میلیون => خودروی غیرمتعارف/لوکس است؛ "
+                        "بیمه شخص ثالث صرفاً تا سقف متعارف/تعهد خریداری‌شده می‌پردازد و مازاد تعمیر بر عهده بیمه بدنه زیان‌دیده است."
+                        if is_lux
+                        else f"آستانه خودروی متعارف ۱۴۰۵: ارزش {val_m:,} میلیون ≤ ۱٬۴۰۰ میلیون => خودروی متعارف است."
+                    ),
+                }
+            )
+            computed.extend([str(val_m), "1400"])
+        m_pol = re.search(r"سقف\s*تعهد\s*مالی[^0-9]{0,20}(\d+(?:\.\d+)?)\s*میلیون", q)
+        m_dmg = re.search(r"(\d+(?:\.\d+)?)\s*میلیون(?:\s*تومان)?\s*خسارت\s*مالی", q)
+        if m_pol and m_dmg:
+            pol_m = int(round(float(m_pol.group(1))))
+            dmg_m = int(round(float(m_dmg.group(1))))
+            if dmg_m > pol_m:
+                excess = dmg_m - pol_m
+                checks.append(
+                    {
+                        "rule": "policy_financial_limit_cap",
+                        "policy_limit_million": pol_m,
+                        "claim_million": dmg_m,
+                        "excess_million": excess,
+                        "verdict_fa": (
+                            f"مقایسه خسارت با سقف بیمه‌نامه: خسارت {dmg_m:,} میلیون > سقف تعهد خریداری‌شده {pol_m:,} میلیون => "
+                            f"شرکت بیمه حداکثر تا {pol_m:,} میلیون متعهد است و {excess:,} میلیون مازاد بر سقف بیمه‌نامه قرار می‌گیرد."
+                        ),
+                    }
+                )
+                computed.extend([str(pol_m), str(dmg_m), str(excess)])
+        m_car_age = re.search(r"(?:سواری|خودرو|ماشین)[^؛.؟\n]{0,18}?(\d{1,2})\s*ساله", q)
+        if m_car_age and "افت قیمت" in q:
+            c_age = int(m_car_age.group(1))
+            checks.append(
+                {
+                    "rule": "depreciation_10yr_limit",
+                    "user_value": c_age,
+                    "threshold": 10,
+                    "eligible": c_age < 10,
+                    "verdict_fa": (
+                        f"سن خودرو برای افت قیمت: {c_age} سال < ۱۰ سال => مشمول خسارت افت قیمت (تا ۲۰٪ ارزش، سقف گران‌ترین خودروی متعارف)."
+                        if c_age < 10
+                        else f"سن خودرو برای افت قیمت: {c_age} سال ≥ ۱۰ سال => فاقد پوشش افت قیمت."
+                    ),
+                }
+            )
+            computed.extend([str(c_age), "10", "20"])
+
+    # 3. Vehicle & motorcycle technical inspection + electric/regular scrappage caps
+    if any(w in q for w in ("تعویض پلاک", "معاینه فنی")):
+        m_c = re.search(r"(?:ماشین|خودرو|سواری)\s*(\d{1,2})\s*ساله", q)
+        if m_c:
+            age = int(m_c.group(1))
+            checks.append(
+                {
+                    "rule": "car_tech_inspection_4yr",
+                    "user_value": age,
+                    "threshold": 4,
+                    "needs_inspection": age > 4,
+                    "verdict_fa": (
+                        f"معاینه فنی خودرو: {age} سال > ۴ سال => نیازمند معاینه فنی معتبر."
+                        if age > 4
+                        else f"معاینه فنی خودرو: {age} سال ≤ ۴ سال => معاف از معاینه فنی."
+                    ),
+                }
+            )
+            computed.extend([str(age), "4"])
+        m_mo = re.search(r"موتور(?:\s*برقی)?\s*(\d{1,2})\s*ساله", q)
+        if m_mo:
+            age = int(m_mo.group(1))
+            is_ev = "برقی" in q
+            checks.append(
+                {
+                    "rule": "moto_tech_inspection_5yr",
+                    "user_value": age,
+                    "threshold": 5,
+                    "needs_inspection": age > 5,
+                    "verdict_fa": (
+                        f"معاینه فنی موتورسیکلت: {age} سال > ۵ سال => نیازمند معاینه فنی معتبر."
+                        if age > 5
+                        else f"معاینه فنی موتورسیکلت: {age} سال ≤ ۵ سال => معاف از معاینه فنی."
+                    ),
+                }
+            )
+            if is_ev:
+                checks.append(
+                    {
+                        "rule": "electric_moto_transfer_15yr",
+                        "user_value": age,
+                        "threshold": 15,
+                        "eligible": age <= 15,
+                        "verdict_fa": (
+                            f"تعویض پلاک موتورسیکلت برقی: {age} سال ≤ ۱۵ سال => مجاز به تعویض پلاک است (برخلاف موتور بنزینی با سقف ۱۰ سال)."
+                            if age <= 15
+                            else f"تعویض پلاک موتورسیکلت برقی: {age} سال > ۱۵ سال => غیرمجاز (فرسوده)."
+                        ),
+                    }
+                )
+            computed.extend([str(age), "5", "10", "15"])
+
+    # 4. Group health headcount boundary check (250 vs 260 undocumented gap!)
+    if any(w in q for w in ("زایمان", "دوره انتظار", "تکمیلی")) and any(w in q for w in ("نفر", "پرسنل")):
+        m_sz = re.search(r"(\d{2,4})\s*نفر", q)
+        if m_sz:
+            sz = int(m_sz.group(1))
+            if 250 < sz < 260:
+                checks.append(
+                    {
+                        "rule": "dana_maternity_headcount_gap",
+                        "user_value": sz,
+                        "lower_band": "50-250 (9 months)",
+                        "upper_band": "260-1000 (6 months)",
+                        "in_undocumented_gap": True,
+                        "verdict_fa": (
+                            f"مقایسه تعداد پرسنل: {sz} نفر نه در بازه ۵۰ تا ۲۵۰ قرار دارد ({sz} > ۲۵۰) و نه در بازه ۲۶۰ تا ۱۰۰۰ ({sz} < ۲۶۰)؛ "
+                            "در بازه ۲۵۱ تا ۲۵۹ نفر در جدول فعلی خلاء مستندات وجود دارد و نباید بازه ۶ یا ۹ ماهه را قطعی فرض کرد."
+                        ),
+                    }
+                )
+                computed.extend([str(sz), "250", "260"])
+
+    # 5. SOS pre-issuance 0-diopter disqualifier check
+    if "sos" in q.lower() and any(w in q for w in ("لیزیک", "لازک", "شماره چشم")):
+        m_eye = re.search(r"شماره\s*چشم\s*(?:فعلی\s*)?(\d+(?:\.\d+)?)", q)
+        if m_eye:
+            eye_num = float(m_eye.group(1))
+            if eye_num > 0:
+                checks.append(
+                    {
+                        "rule": "sos_pre_issuance_zero_diopter",
+                        "user_value": eye_num,
+                        "threshold": 0,
+                        "eligible": False,
+                        "verdict_fa": (
+                            f"شرط معاینه پیش از صدور SOS: شماره چشم فعلی {eye_num:g} > ۰ است؛ در حالی که برای استفاده از پوشش رفع عیوب انکساری SOS "
+                            "شماره چشم در معاینه پیش از صدور باید صفر باشد => این متقاضی واجد پوشش لیزیک در SOS نیست."
+                        ),
+                    }
+                )
+                computed.append(f"{eye_num:g}")
+
+    # 6. Branch-lookup Thursday hour check (e.g. "پنج‌شنبه ساعت ۱۳:۰۰")
+    m_hr = re.search(r"پنج\s*شنبه[^0-9]{0,12}(\d{1,2})(?::(\d{2}))?", q)
+    if m_hr:
+        hh = int(m_hr.group(1))
+        checks.append(
+            {
+                "rule": "thursday_hour_filter",
+                "user_hour": hh,
+                "verdict_fa": (
+                    f"فیلتر ساعت مراجعه: پنج‌شنبه ساعت {hh:02d}:00 — صرفاً مراکزی باز هستند که بازه پنج‌شنبه آن‌ها پس از {hh:02d}:00 ادامه داشته باشد "
+                    "(مثلاً ۸ تا ۱۴ باز است؛ ۸ تا ۱۲ یا صرفاً شنبه تا چهارشنبه بسته است)."
+                ),
+            }
+        )
+        computed.append(str(hh))
+
+    if not checks:
+        return None
+    return {
+        "checks": checks,
+        "computed_numbers": computed,
+        "summary_fa": " | ".join(c["verdict_fa"] for c in checks),
+    }
+
+
 def run_formula_calculators(query: str) -> dict[str, Any]:
-    """Runs all applicable deterministic domain math calculators on a query."""
+    """Runs all applicable deterministic domain math & threshold calculators on a query."""
     found: dict[str, Any] = {}
     for key, fn in (
         ("calc_lasik_diopters", calc_lasik_diopters),
         ("calc_samas_fuel_quota", calc_samas_fuel_quota),
         ("calc_social_security_1405", calc_social_security_monthly_1405),
         ("calc_thirdparty_discount_surcharge", calc_thirdparty_surcharges_and_discount),
+        ("check_case_thresholds", check_case_thresholds),
     ):
         res = fn(query)
         if res is not None:
