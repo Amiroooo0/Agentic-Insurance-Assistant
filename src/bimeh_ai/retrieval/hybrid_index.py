@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -234,21 +235,34 @@ class HybridIndex:
         self.bm25: BM25Okapi | None = None
         self.embeddings: np.ndarray | None = None
         self._embedder: Any = None
+        self._embedder_failed: bool = False
         self.embed_model_name: str = settings.embed_model
 
-    def _get_embedder(self):
-        if self._embedder is None:
-            from sentence_transformers import SentenceTransformer
+    def _get_embedder(self, *, allow_download: bool = False):
+        if self._embedder is not None:
+            return self._embedder
+        if self._embedder_failed:
+            return None
+        from sentence_transformers import SentenceTransformer
 
-            try:
-                self._embedder = SentenceTransformer(
-                    self.embed_model_name,
-                    device=settings.embed_device,
-                    local_files_only=True,
-                )
-            except Exception:
-                self._embedder = SentenceTransformer(self.embed_model_name, device=settings.embed_device)
-        return self._embedder
+        try:
+            self._embedder = SentenceTransformer(
+                self.embed_model_name,
+                device=settings.embed_device,
+                local_files_only=True,
+            )
+            return self._embedder
+        except Exception:
+            offline = os.getenv("HF_HUB_OFFLINE", "").strip().lower() in {"1", "true", "yes"}
+            if offline or not allow_download:
+                self._embedder_failed = True
+                return None
+        try:
+            self._embedder = SentenceTransformer(self.embed_model_name, device=settings.embed_device)
+            return self._embedder
+        except Exception:
+            self._embedder_failed = True
+            return None
 
     def build(
         self,
@@ -263,18 +277,19 @@ class HybridIndex:
         self.bm25 = BM25Okapi(corpus_tokens)
 
         if compute_dense and self.chunks:
-            embedder = self._get_embedder()
-            passages = [
-                f"passage: [{c.title} | دامنه: {c.domain_scope} | بروزرسانی: {c.modified_jalali} | اعتبار: {c.effective_year}]\n{c.text}"
-                for c in self.chunks
-            ]
-            vecs = embedder.encode(
-                passages,
-                batch_size=16,
-                show_progress_bar=False,
-                normalize_embeddings=True,
-            )
-            self.embeddings = np.asarray(vecs, dtype=np.float32)
+            embedder = self._get_embedder(allow_download=True)
+            if embedder is not None:
+                passages = [
+                    f"passage: [{c.title} | دامنه: {c.domain_scope} | بروزرسانی: {c.modified_jalali} | اعتبار: {c.effective_year}]\n{c.text}"
+                    for c in self.chunks
+                ]
+                vecs = embedder.encode(
+                    passages,
+                    batch_size=16,
+                    show_progress_bar=False,
+                    normalize_embeddings=True,
+                )
+                self.embeddings = np.asarray(vecs, dtype=np.float32)
 
         if save:
             self.save()
@@ -439,10 +454,13 @@ class HybridIndex:
         dense_scores = np.zeros(n, dtype=np.float32)
         has_dense = mode in ("dense", "hybrid") and self.embeddings is not None and use_dense_encoder
         if has_dense:
-            embedder = self._get_embedder()
-            qv = embedder.encode(f"query: {raw_query}", normalize_embeddings=True)
-            qv = np.asarray(qv, dtype=np.float32)
-            dense_scores = self.embeddings @ qv
+            embedder = self._get_embedder(allow_download=False)
+            if embedder is not None:
+                qv = embedder.encode(f"query: {raw_query}", normalize_embeddings=True)
+                qv = np.asarray(qv, dtype=np.float32)
+                dense_scores = self.embeddings @ qv
+            else:
+                has_dense = False
 
         # Rank eligible indices for RRF (skip dummy dense ranks when embeddings are absent!)
         bm25_ranked = sorted(eligible, key=lambda idx: float(bm25_scores[idx]), reverse=True)

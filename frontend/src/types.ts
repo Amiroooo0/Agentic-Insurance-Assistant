@@ -190,6 +190,110 @@ export interface VehicleCardFields {
   claimed_usage_on_order?: string | null;
 }
 
+export interface PlateParts {
+  two_digits: string | null;
+  letter: string | null;
+  three_digits: string | null;
+  iran_code: string | null;
+}
+
+export interface ExtractedVehicleCard {
+  is_readable: boolean;
+  plate: PlateParts;
+  vehicle_type: string | null;
+  brand_model: string | null;
+  usage: string | null;
+  model_year: number | null;
+  color: string | null;
+  vin: string | null;
+  engine_number: string | null;
+  chassis_number: string | null;
+}
+
+export interface DeclaredPolicyForm {
+  declared_plate: PlateParts;
+  declared_usage: string;
+  declared_model_year: number;
+  declared_vehicle_type: string;
+  declared_discount_years: number;
+  declared_discount_percent: number;
+  has_previous_policy_transfer: boolean;
+}
+
+export interface SodorYarDiscrepancy {
+  code: string;
+  severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
+  field: string;
+  card_value?: string | null;
+  declared_value?: string | null;
+  message: string;
+  message_fa?: string;
+}
+
+export interface SodorYarTiming {
+  preprocess_ms: number;
+  vlm_ms: number;
+  rules_ms: number;
+  total_ms: number;
+}
+
+export interface SodorYarExtractResponse {
+  extracted_card: ExtractedVehicleCard;
+  timing: SodorYarTiming;
+  model_used?: string;
+}
+
+export interface SodorYarAuditResponse {
+  verdict: "PASS" | "FLAG_FOR_REVIEW" | "REJECT";
+  extracted_card: ExtractedVehicleCard;
+  discrepancies: SodorYarDiscrepancy[];
+  timing: SodorYarTiming;
+  model_used?: string;
+  mode?: "live_vlm" | "deterministic_fields";
+  reference_jalali_year?: number;
+  fanavaran_ready_payload?: Record<string, unknown>;
+}
+
+export interface SodorYarGoldenCase {
+  case_id: string;
+  title_fa: string;
+  description: string;
+  image_url: string;
+  filename: string;
+  ground_truth_card: {
+    plate: PlateParts;
+    vehicle_type: string;
+    brand_model: string;
+    usage: string | null;
+    model_year: number;
+    color: string;
+    vin: string;
+    engine_number: string;
+    chassis_number: string;
+  };
+  declared_form: DeclaredPolicyForm;
+  expected_verdict: "PASS" | "FLAG_FOR_REVIEW" | "REJECT";
+  expected_error_codes: string[];
+}
+
+export interface SodorYarBenchmarkSummary {
+  model: string;
+  hardware: string;
+  passed: number;
+  total: number;
+  accuracy_pct: number;
+  avg_vlm_ms: number;
+  median_vlm_ms: number;
+  cases: Array<{
+    case_id: string;
+    expected_verdict: string;
+    actual_verdict: string;
+    vlm_ms: number;
+    total_ms: number;
+    status: string;
+  }>;
+}
+
 export interface SodourYarCase {
   case_id: string;
   title_fa: string;
@@ -369,4 +473,6 @@ export interface StudioBundle {
     }>;
   };
   sodour_yar_cases: SodourYarCase[];
+  sodour_yar_golden_cases?: SodorYarGoldenCase[];
+  sodour_yar_benchmark?: SodorYarBenchmarkSummary;
 }

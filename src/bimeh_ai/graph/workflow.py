@@ -20,6 +20,7 @@ from bimeh_ai.core.jalali import (
     parse_jalali,
     today_jalali_pair,
 )
+from bimeh_ai.core.ollama_utils import ensure_model_ready, norm_model_name
 from bimeh_ai.core.persian import (
     normalize_digits,
     normalize_persian,
@@ -140,6 +141,19 @@ _OFFICIAL_SAMANEH_STEMS = frozenset(
         "مربوطه",
         "ثبت",
         "پیام",
+        "فروش",
+        "صدور",
+        "تمدید",
+        "خرید",
+        "پرداخت",
+        "پشتیبانی",
+        "کاربری",
+        "مشتری",
+        "اینترنتی",
+        "مرکزی",
+        "ملی",
+        "دولتی",
+        "اصلی",
     )
 )
 
@@ -268,7 +282,7 @@ def _extract_penalty_slots(text_n: str, ref_jalali: str) -> dict[str, Any] | Non
         raw_y = int(m_yr_hist.group(1))
         full_y = (1300 + raw_y) if 70 <= raw_y < 100 else (1400 + raw_y if raw_y < 70 else raw_y)
         cur_y = int(ref_jalali.split("/")[0])
-        if 1380 <= full_y <= cur_y and any(w in masked for w in lapse_markers):
+        if 1380 <= full_y < cur_y and any(w in masked for w in lapse_markers):
             raw_days = max(30, (cur_y - full_y) * 365)
 
     if raw_days is None:
@@ -351,7 +365,7 @@ def _infer_uninsured_days(text_n: str, ref_jalali: str) -> int:
         raw_y = int(m_yr_hist.group(1))
         full_y = (1300 + raw_y) if raw_y < 100 and raw_y >= 70 else (1400 + raw_y if raw_y < 70 else raw_y)
         cur_y = int(ref_jalali.split("/")[0])
-        if 1380 <= full_y <= cur_y:
+        if 1380 <= full_y < cur_y:
             return max(30, (cur_y - full_y) * 365)
     # Colloquial Persian half-year expressions
     if any(p in text_n for p in ("سه و نیم سال", "سه نیم سال")):
@@ -419,40 +433,12 @@ def _parse_installment_params(text_n: str, domain: str) -> tuple[int, int, float
 
 
 def _norm_model_name(name: str) -> str:
-    n = (name or "").strip().lower()
-    return n[:-7] if n.endswith(":latest") else n
+    return norm_model_name(name)
 
 
 def _ensure_model_ready(host: str, target_model: str) -> None:
-    """Explicitly unloads any DIFFERENT model from VRAM before loading target_model (fixes CUDA v13 launch_fattn 0xc0000409 crash!)."""
-    base = host.rstrip("/")
-    tgt_norm = _norm_model_name(target_model)
-    try:
-        r_ps = requests.get(f"{base}/api/ps", timeout=3)
-        if r_ps.status_code != 200:
-            return
-        loaded = r_ps.json().get("models", [])
-        to_unload = [m.get("name", "") for m in loaded if _norm_model_name(m.get("name", "")) != tgt_norm]
-        if not to_unload:
-            return
-        for old_name in to_unload:
-            if not old_name:
-                continue
-            requests.post(
-                f"{base}/api/chat",
-                json={"model": old_name, "keep_alive": 0, "messages": []},
-                timeout=20,
-            )
-        # Wait briefly until VRAM is cleanly released before initializing the next llama-server
-        for _ in range(10):
-            time.sleep(0.4)
-            chk = requests.get(f"{base}/api/ps", timeout=3)
-            if chk.status_code == 200 and not any(
-                _norm_model_name(m.get("name", "")) != tgt_norm for m in chk.json().get("models", [])
-            ):
-                break
-    except Exception:
-        pass
+    """Explicitly unloads any DIFFERENT model from VRAM before loading target_model."""
+    ensure_model_ready(host, target_model)
 
 
 def _resolve_model_ctx(model: str, *, is_multipart: bool = False) -> int:

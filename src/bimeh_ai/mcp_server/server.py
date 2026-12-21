@@ -1,8 +1,9 @@
-"""Real FastMCP Server exposing 8 typed bimeh.* tools for agent orchestration & .NET integration."""
+"""Real FastMCP Server exposing 11 typed bimeh.* tools for agent orchestration, Sodor-Yar OCR/audit & .NET integration."""
 
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
 try:
@@ -16,6 +17,9 @@ from bimeh_ai.core.jalali import today_jalali_pair
 from bimeh_ai.core.pii import redact_iranian_pii
 from bimeh_ai.retrieval.hybrid_index import HybridIndex
 from bimeh_ai.retrieval.temporal_registry import load_temporal_registry
+from bimeh_ai.sodour_yar.pipeline import extract_only, run_audit
+from bimeh_ai.sodour_yar.schemas import DeclaredPolicyForm, ExtractResponse, PlateParts
+from bimeh_ai.sodour_yar.vlm_extractor import check_ollama_health
 from bimeh_ai.tools.installment_calc import calculate_installment_plan
 from bimeh_ai.tools.jsonld_builder import validate_jsonld
 from bimeh_ai.tools.penalty_calc import PenaltyCalculationInput, calculate_delay_penalty
@@ -133,6 +137,75 @@ def tool_sodour_yar_validate(fields_json: str, reference_jalali: str = "") -> di
         fields=fields,
         reference_jalali=reference_jalali or ref_j,
     ).model_dump()
+
+
+def _load_image_file(image_path: str) -> bytes:
+    path = Path(image_path).expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"Image file not found: {image_path}")
+    max_bytes = settings.sodour_yar_max_upload_mb * 1024 * 1024
+    size = path.stat().st_size
+    if size == 0:
+        raise ValueError(f"Image file is empty: {image_path}")
+    if size > max_bytes:
+        raise ValueError(f"Image file exceeds {settings.sodour_yar_max_upload_mb} MB limit: {image_path}")
+    return path.read_bytes()
+
+
+@mcp.tool(name="bimeh.sodour_yar_health")
+async def tool_sodour_yar_health() -> dict[str, Any]:
+    """Check Sodor-Yar readiness, configured Jalali year, and local Ollama VLM availability."""
+    ollama_status = await check_ollama_health()
+    ready = bool(ollama_status.get("reachable") and ollama_status.get("model_available"))
+    _, ref_j = today_jalali_pair(settings.resolve_reference_iso())
+    return {
+        "status": "ok" if ready else "degraded",
+        "service": "sodor-yar",
+        "current_jalali_year": int(ref_j.split("/")[0]),
+        "ollama": ollama_status,
+    }
+
+
+@mcp.tool(name="bimeh.sodour_yar_extract_card")
+async def tool_sodour_yar_extract(image_path: str) -> dict[str, Any]:
+    """Extract and normalize structured 4-part plate and vehicle fields from a registration card image via local VLM."""
+    image_bytes = _load_image_file(image_path)
+    card, timing, model_used = await extract_only(image_bytes)
+    return ExtractResponse(extracted_card=card, timing=timing, model_used=model_used).model_dump()
+
+
+@mcp.tool(name="bimeh.sodour_yar_audit_pre_issuance")
+async def tool_sodour_yar_audit(
+    image_path: str,
+    declared_plate_two_digits: str,
+    declared_plate_letter: str,
+    declared_plate_three_digits: str,
+    declared_plate_iran_code: str,
+    declared_usage: str,
+    declared_model_year: int,
+    declared_vehicle_type: str,
+    declared_discount_years: int,
+    declared_discount_percent: int,
+    has_previous_policy_transfer: bool = False,
+) -> dict[str, Any]:
+    """Run a full 9-rule motor insurance pre-issuance audit comparing a card image against applicant form fields."""
+    image_bytes = _load_image_file(image_path)
+    form = DeclaredPolicyForm(
+        declared_plate=PlateParts(
+            two_digits=declared_plate_two_digits,
+            letter=declared_plate_letter,
+            three_digits=declared_plate_three_digits,
+            iran_code=declared_plate_iran_code,
+        ),
+        declared_usage=declared_usage,
+        declared_model_year=declared_model_year,
+        declared_vehicle_type=declared_vehicle_type,
+        declared_discount_years=declared_discount_years,
+        declared_discount_percent=declared_discount_percent,
+        has_previous_policy_transfer=has_previous_policy_transfer,
+    )
+    response = await run_audit(image_bytes, form)
+    return response.model_dump()
 
 
 if __name__ == "__main__":

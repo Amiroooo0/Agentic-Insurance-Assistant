@@ -25,11 +25,11 @@ import type { LocalModelOption, RoleLens, StudioBundle } from "./types";
 
 const NAV_ITEMS = [
   { id: "overview", label: "داشبورد اجرایی", icon: LayoutDashboard },
-  { id: "playground", label: "مشاور زنده + ردپای ایجنت", icon: Sparkles },
+  { id: "playground", label: "پرسش از مقالات (GPU)", icon: Sparkles },
+  { id: "sodouryar", label: "صدور-یار (آپلود کارت)", icon: ScanLine },
   { id: "timemachine", label: "سفر در زمان مقررات", icon: CalendarClock },
   { id: "auditor", label: "ممیزی خودکار و GEO", icon: FileSearch },
   { id: "inbox", label: "کارتابل عملیات و HITL", icon: Inbox },
-  { id: "sodouryar", label: "آزمایشگاه صدور-یار", icon: ScanLine },
   { id: "benchmarks", label: "بنچمارک و تیم قرمز", icon: BarChart3 },
   { id: "sidecar", label: "Sidecar و ROI", icon: Server },
 ] as const;
@@ -50,9 +50,15 @@ export default function App() {
   const [dark, setDark] = useState(false);
   const [toast, setToast] = useState("");
 
-  // Optional live local Ollama / Cloudflare Tunnel GPU sidecar connection right from GitHub Pages
+  // Shared live local Ollama / Cloudflare Tunnel GPU sidecar connection
   const [showConnect, setShowConnect] = useState(false);
-  const [sidecarUrl, setSidecarUrl] = useState("http://127.0.0.1:8000");
+  const [sidecarUrl, setSidecarUrl] = useState(() => {
+    try {
+      return sessionStorage.getItem("nhb_sidecar_url") || "http://127.0.0.1:8000";
+    } catch {
+      return "http://127.0.0.1:8000";
+    }
+  });
   const [demoKey, setDemoKey] = useState(() => {
     try {
       return sessionStorage.getItem("nhb_demo_key") || "";
@@ -60,15 +66,19 @@ export default function App() {
       return "";
     }
   });
+  const [backendReachable, setBackendReachable] = useState(false);
   const [sidecarConnected, setSidecarConnected] = useState(false);
+  const [visionAvailable, setVisionAvailable] = useState(false);
+  const [visionModel, setVisionModel] = useState("qwen2.5vl:7b");
+  const [gpuLabel, setGpuLabel] = useState("");
   const [sidecarInfo, setSidecarInfo] = useState("");
   const [authNeeded, setAuthNeeded] = useState(false);
   const [availableModels, setAvailableModels] = useState<LocalModelOption[]>([]);
   const [selectedModel, setSelectedModel] = useState(() => {
     try {
-      return sessionStorage.getItem("nhb_selected_model") || "qwen3.5:4b";
+      return sessionStorage.getItem("nhb_selected_model") || "qwen3.5-9b";
     } catch {
-      return "qwen3.5:4b";
+      return "qwen3.5-9b";
     }
   });
 
@@ -116,6 +126,16 @@ export default function App() {
     }
   }
 
+  function saveSidecarUrl(val: string) {
+    setSidecarUrl(val);
+    try {
+      if (val) sessionStorage.setItem("nhb_sidecar_url", val);
+      else sessionStorage.removeItem("nhb_sidecar_url");
+    } catch {
+      // ignore
+    }
+  }
+
   async function probeSidecar(urlInput: string, keyInput: string, silent: boolean) {
     const clean = urlInput.trim().replace(/\/$/, "");
     if (!isAllowedApiUrl(clean)) {
@@ -130,7 +150,7 @@ export default function App() {
       if (keyInput.trim()) headers["X-Demo-Key"] = keyInput.trim();
       const r = await fetch(`${clean}/api/v1/health`, {
         headers,
-        signal: AbortSignal.timeout(4000),
+        signal: AbortSignal.timeout(4500),
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const j = await r.json();
@@ -138,14 +158,21 @@ export default function App() {
       const needKey = Boolean(j.auth_required);
       const validKey = j.key_valid !== false;
       setAuthNeeded(needKey);
+      setBackendReachable(true);
+      if (j.gpu_label) setGpuLabel(String(j.gpu_label));
+      if (j.vision_model) setVisionModel(String(j.vision_model));
+      setVisionAvailable(Boolean(j.vision_available));
+
       if (needKey && !validKey) {
         setSidecarConnected(false);
+        setVisionAvailable(false);
         setShowConnect(true);
         setSidecarInfo("سرور در دسترس است اما برای اجرای GPU زنده باید کد دسترسی (Passcode) صحیح وارد شود.");
         if (!silent) notify("کد دسترسی سرور GPU نامعتبر یا وارد نشده است.");
         return;
       }
-      setSidecarUrl(clean);
+
+      saveSidecarUrl(clean);
       setSidecarConnected(Boolean(j.ollama_connected));
       const serverModels: LocalModelOption[] = Array.isArray(j.available_models) ? j.available_models : [];
       if (serverModels.length > 0) {
@@ -162,17 +189,25 @@ export default function App() {
       }
       const modeLbl = j.public_tunnel ? "تونل HTTPS Cloudflare" : "لوکال";
       const qLbl = `صف: ${toFaDigits(q.active)} فعال / ${toFaDigits(q.waiting)} منتظر`;
-      const mdlCountLbl = serverModels.length ? ` • ${toFaDigits(serverModels.length)} مدل آماده` : "";
+      const vLbl = j.vision_available ? ` • صدور-یار: ${j.vision_model}` : " • بدون مدل بینایی";
       setSidecarInfo(
         j.ollama_connected
-          ? `متصل (${modeLbl})${mdlCountLbl} • ${qLbl} • سقف: ${toFaDigits(j.rate_limit_per_min ?? 6)}/دقیقه`
+          ? `متصل (${modeLbl})${vLbl} • ${qLbl} • سقف: ${toFaDigits(j.rate_limit_per_min ?? 6)}/دقیقه`
           : `Sidecar متصل است اما Ollama خاموش است • موتور مرورگر فعال می‌ماند`,
       );
       if (!silent) {
-        notify(j.ollama_connected ? "اتصال زنده به سرور GPU برقرار شد!" : "Sidecar متصل شد اما سرویس Ollama پاسخ نداد.");
+        notify(
+          j.ollama_connected
+            ? j.vision_available
+              ? "اتصال زنده به GPU برقرار شد (مشاور مقالات + صدور-یار VLM آماده هستند)!"
+              : "اتصال به GPU برقرار شد (مدل متنی آماده است؛ مدل بینایی نصب نیست)."
+            : "Sidecar متصل شد اما سرویس Ollama پاسخ نداد.",
+        );
       }
     } catch {
+      setBackendReachable(false);
       setSidecarConnected(false);
+      setVisionAvailable(false);
       if (!silent) {
         setSidecarInfo("سرور GPU در دسترس نیست؛ موتور زنده مرورگر فعال است.");
         notify("سرور GPU پیدا نشد — همچنان می‌توانید آزادانه با موتور زنده مرورگر کار کنید.");
@@ -180,7 +215,7 @@ export default function App() {
     }
   }
 
-  // Auto-connect from ?api=https://...(&key=...) or runtime_config.json (silent fallback if laptop is asleep)
+  // Auto-connect from ?api=https://...(&key=...), runtime_config.json, or stored session URL
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const qApi = (params.get("api") || "").trim();
@@ -194,7 +229,7 @@ export default function App() {
       window.history.replaceState(null, "", nextUrl);
     }
     if (qApi && isAllowedApiUrl(qApi)) {
-      setSidecarUrl(qApi.replace(/\/$/, ""));
+      saveSidecarUrl(qApi.replace(/\/$/, ""));
       void probeSidecar(qApi, initialKey, true);
       return;
     }
@@ -203,8 +238,10 @@ export default function App() {
       .then((cfg: { public_api_url?: string } | null) => {
         const cfgUrl = (cfg?.public_api_url || "").trim();
         if (cfgUrl && isAllowedApiUrl(cfgUrl)) {
-          setSidecarUrl(cfgUrl.replace(/\/$/, ""));
+          saveSidecarUrl(cfgUrl.replace(/\/$/, ""));
           void probeSidecar(cfgUrl, initialKey, true);
+        } else if (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") {
+          void probeSidecar(sidecarUrl, initialKey, true);
         }
       })
       .catch(() => {
@@ -215,11 +252,14 @@ export default function App() {
 
   function notify(msg: string) {
     setToast(msg);
-    window.setTimeout(() => setToast(""), 3200);
+    window.setTimeout(() => setToast(""), 3500);
   }
 
-  function testSidecarConnection() {
-    void probeSidecar(sidecarUrl, demoKey, false);
+  function handleDisconnected() {
+    setBackendReachable(false);
+    setSidecarConnected(false);
+    setVisionAvailable(false);
+    setSidecarInfo("ارتباط با سرور GPU قطع شد؛ موتور زنده مرورگر فعال است.");
   }
 
   if (err) {
@@ -233,10 +273,12 @@ export default function App() {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-sm text-slate-600">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-brand-700 border-t-transparent" />
-        در حال بارگذاری استودیوی بومی ایجنتیک و ممیزی GEO...
+        در حال بارگذاری استودیوی بومی ایجنتیک و آزمایشگاه صدور-یار...
       </div>
     );
   }
+
+  const shortGpu = gpuLabel ? gpuLabel.replace("NVIDIA GeForce ", "").replace(" Laptop GPU", "") : "";
 
   return (
     <div className="min-h-screen overflow-x-clip bg-slate-50 dark:bg-slate-950">
@@ -252,7 +294,8 @@ export default function App() {
                 {bundle.meta.studio_name_fa}
               </h1>
               <p className="text-[11px] text-slate-500">
-                آزمایشگاه هوش مصنوعی کاربردی نوآوران هوش بهشتی • نسخه {toFaDigits(bundle.meta.version)} • تاریخ مبنا: {toFaDigits(bundle.meta.generated_at_jalali)}
+                آزمایشگاه هوش مصنوعی کاربردی نوآوران هوش بهشتی • نسخه {toFaDigits(bundle.meta.version)} • تاریخ مبنا:{" "}
+                {toFaDigits(bundle.meta.generated_at_jalali)}
               </p>
             </div>
           </div>
@@ -267,7 +310,7 @@ export default function App() {
                   onClick={() => {
                     setRole(r.id);
                     if (r.id === "seo") setTab("auditor");
-                    else if (r.id === "ops") setTab("inbox");
+                    else if (r.id === "ops") setTab("sodouryar");
                     else if (r.id === "cto") setTab("benchmarks");
                     else if (r.id === "ceo") setTab("sidecar");
                     else setTab("overview");
@@ -299,13 +342,13 @@ export default function App() {
               )}
               {sidecarConnected ? (
                 <span className="flex items-center gap-1.5">
-                  GPU زنده
+                  GPU زنده{shortGpu ? ` • ${shortGpu}` : ""}
                   <bdi className="hidden rounded bg-emerald-200/70 px-1.5 py-0.5 font-mono text-[10px] sm:inline dark:bg-emerald-900">
                     {selectedModel}
                   </bdi>
                 </span>
               ) : (
-                "اتصال سرور بومی"
+                "اتصال سرور GPU"
               )}
             </button>
 
@@ -340,14 +383,18 @@ export default function App() {
                 placeholder={authNeeded ? "کد دسترسی (الزامی)" : "کد دسترسی (اختیاری)"}
                 className="ltr-box w-40 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
               />
-              <button type="button" onClick={testSidecarConnection} className="btn-primary py-1.5 text-xs">
+              <button
+                type="button"
+                onClick={() => void probeSidecar(sidecarUrl, demoKey, false)}
+                className="btn-primary py-1.5 text-xs"
+              >
                 بررسی اتصال
               </button>
               {sidecarConnected && (
                 <button
                   type="button"
                   onClick={() => {
-                    setSidecarConnected(false);
+                    handleDisconnected();
                     setSidecarInfo("قطع شد؛ موتور زنده مرورگر فعال است.");
                   }}
                   className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200"
@@ -357,7 +404,7 @@ export default function App() {
               )}
               {sidecarConnected && availableModels.length > 0 && (
                 <label className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
-                  مدل:
+                  مدل گفتگو:
                   <select
                     value={selectedModel}
                     onChange={(e) => chooseModel(e.target.value)}
@@ -365,7 +412,7 @@ export default function App() {
                   >
                     {availableModels.map((m) => (
                       <option key={m.id} value={m.id}>
-                        {m.id} ({m.score_100}/100 • ~{m.p50_sec}s)
+                        {m.id} {m.score_100 > 0 ? `(${m.score_100}/100 • ~${m.p50_sec}s)` : ""}
                       </option>
                     ))}
                   </select>
@@ -417,21 +464,34 @@ export default function App() {
               bundle={bundle}
               sidecarUrl={sidecarUrl}
               sidecarConnected={sidecarConnected}
+              gpuLabel={gpuLabel}
               demoKey={demoKey}
               availableModels={availableModels}
               selectedModel={selectedModel}
               onSelectModel={chooseModel}
-              onDisconnected={() => {
-                setSidecarConnected(false);
-                setSidecarInfo("ارتباط با سرور GPU قطع شد؛ موتور زنده مرورگر فعال است.");
-              }}
+              onOpenConnect={() => setShowConnect(true)}
+              onDisconnected={handleDisconnected}
+              onToast={notify}
+            />
+          )}
+          {tab === "sodouryar" && (
+            <SodourYarTab
+              bundle={bundle}
+              sidecarUrl={sidecarUrl}
+              sidecarConnected={sidecarConnected}
+              backendReachable={backendReachable}
+              visionAvailable={visionAvailable}
+              visionModel={visionModel}
+              gpuLabel={gpuLabel}
+              demoKey={demoKey}
+              onOpenConnect={() => setShowConnect(true)}
+              onDisconnected={handleDisconnected}
               onToast={notify}
             />
           )}
           {tab === "timemachine" && <TimeMachineTab bundle={bundle} />}
           {tab === "auditor" && <AuditorTab bundle={bundle} onToast={notify} />}
           {tab === "inbox" && <InboxTab bundle={bundle} onToast={notify} />}
-          {tab === "sodouryar" && <SodourYarTab bundle={bundle} onToast={notify} />}
           {tab === "benchmarks" && <BenchmarksTab bundle={bundle} onToast={notify} />}
           {tab === "sidecar" && <SidecarTab onToast={notify} />}
         </main>
@@ -439,11 +499,12 @@ export default function App() {
 
       {/* Footer */}
       <footer className="mt-12 border-t border-slate-200 bg-white py-5 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900">
-        طراحی و توسعه توسط آزمایشگاه هوش مصنوعی کاربردی <strong>نوآوران هوش بهشتی (NHB)</strong> • بدون وابستگی به API خارجی • قابل اجرا روی سرورهای بومی و قابل تست مستقیم در مرورگر
+        طراحی و توسعه توسط آزمایشگاه هوش مصنوعی کاربردی <strong>نوآوران هوش بهشتی (NHB)</strong> • یکپارچه با موتور بینایی{" "}
+        <strong>صدور-یار (Qwen2.5-VL)</strong> • بدون وابستگی به API خارجی
       </footer>
 
       {toast && (
-        <div className="fixed bottom-5 left-5 z-50 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-lg dark:bg-emerald-600">
+        <div className="fixed bottom-5 left-5 z-50 max-w-sm rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-lg dark:bg-emerald-600">
           {toast}
         </div>
       )}

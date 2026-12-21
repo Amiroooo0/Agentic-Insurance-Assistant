@@ -12,7 +12,7 @@ param(
     [string]$DemoKey = "bimeh2026",
     [int]$RateLimitPerMin = 6,
     [int]$Port = 8000,
-    [string]$GitHubPagesUrl = "https://kia8506.github.io/Agentic-Insurance-Assistant/"
+    [string]$GitHubPagesUrl = "https://shahriyarmoqimi.github.io/Agentic-Insurance-Assistant/"
 )
 
 $ErrorActionPreference = "Stop"

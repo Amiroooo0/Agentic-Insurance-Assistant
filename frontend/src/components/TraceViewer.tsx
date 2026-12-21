@@ -14,16 +14,25 @@ import type { AgentResponse } from "../types";
 import { ACTION_LABELS_FA, copyToClipboard, safeHttpsUrl, toFaDigits } from "../lib/persian";
 
 function renderInlineBold(text: string) {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
-  return parts.map((part, idx) =>
-    part.startsWith("**") && part.endsWith("**") ? (
-      <strong key={idx} className="font-bold text-slate-900 dark:text-white">
-        {part.slice(2, -2)}
-      </strong>
-    ) : (
-      <span key={idx}>{part}</span>
-    ),
-  );
+  // Isolate Iranian phone numbers (e.g. ۰۲۱-۴۳۷۲ or 021-4372) and bold spans cleanly inside RTL prose
+  const parts = text.split(/(\*\*[^*]+\*\*|[۰-۹0-9]{2,4}[-–][۰-۹0-9]{3,8})/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return (
+        <strong key={idx} className="font-bold text-slate-900 dark:text-white">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (/^[۰-۹0-9]{2,4}[-–][۰-۹0-9]{3,8}$/.test(part)) {
+      return (
+        <bdi key={idx} dir="ltr" className="inline-block font-semibold tabular-nums">
+          {part}
+        </bdi>
+      );
+    }
+    return <span key={idx}>{part}</span>;
+  });
 }
 
 function FormattedAnswer({ text }: { text: string }) {
@@ -146,7 +155,7 @@ export function TraceViewer({
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-brand-600"
           >
-            {response.recommended_cta_label_fa}
+            {renderInlineBold(response.recommended_cta_label_fa)}
             <ExternalLink className="h-3.5 w-3.5" />
           </a>
         </div>
@@ -168,7 +177,7 @@ export function TraceViewer({
               بسته ارجاع هوشمند به کارشناس — {response.handoff_packet.department_fa}
             </div>
             <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
-              اولویت: {response.handoff_packet.priority === "urgent" ? "فوری" : response.handoff_packet.priority === "high" ? "بالا" : "عادی"} • SLA {toFaDigits(response.handoff_packet.suggested_sla_min)} دقیقه
+              اولویت: {response.handoff_packet.priority === "urgent" ? "فوری" : response.handoff_packet.priority === "high" ? "بالا" : "عادی"} • مهلت پاسخگویی: {toFaDigits(response.handoff_packet.suggested_sla_min)} دقیقه
             </span>
           </div>
           <p className="mt-2 text-xs leading-6 text-rose-800 dark:text-rose-200">{response.handoff_packet.summary_fa}</p>
@@ -249,15 +258,17 @@ export function TraceViewer({
             </span>
           </div>
           <div className="space-y-2">
-            {response.trace.map((step) => (
-              <div key={step.step_index} className={`rounded-xl border px-3 py-2 text-xs ${statusStyle(step.status)}`}>
-                <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
-                  <span>{step.title_fa}</span>
-                  <span className="ltr-box font-mono text-[11px] opacity-80">{step.duration_ms.toFixed(1)} ms</span>
+            {[...response.trace]
+              .sort((a, b) => a.step_index - b.step_index)
+              .map((step) => (
+                <div key={step.step_index} className={`rounded-xl border px-3 py-2 text-xs ${statusStyle(step.status)}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+                    <span>{step.title_fa}</span>
+                    <span className="ltr-box font-mono text-[11px] opacity-80">{step.duration_ms.toFixed(1)} ms</span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] opacity-90">{step.summary_fa}</p>
                 </div>
-                <p className="mt-0.5 text-[11px] opacity-90">{step.summary_fa}</p>
-              </div>
-            ))}
+              ))}
           </div>
         </div>
       )}

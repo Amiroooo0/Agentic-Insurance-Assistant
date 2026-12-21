@@ -9,6 +9,8 @@ WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY src ./src
 COPY data/taxonomy.yaml data/temporal_rules.yaml ./data/
+COPY data/fonts ./data/fonts
+COPY data/sodour_yar_cards ./data/sodour_yar_cards
 
 RUN pip install --no-cache-dir -U pip && pip install --no-cache-dir .
 
