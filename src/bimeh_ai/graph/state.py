@@ -97,6 +97,7 @@ class GraphState(TypedDict, total=False):
     retrieved_chunks: list[dict[str, Any]]
     top_dense_score: float
     top_bm25_score: float
+    dense_used: bool
     memory_hits: list[dict[str, Any]]
     tool_outputs: dict[str, Any]
 

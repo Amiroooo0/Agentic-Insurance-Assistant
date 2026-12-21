@@ -103,7 +103,8 @@ export function BenchmarksTab({
         const tm = bundle.test_md_stress;
         const base = tm.baseline_test_md;
         const m4b = tm.models["qwen3.5:4b"];
-        const m9b = tm.models["qwen3.5-9b-q4_k_m"];
+        const m9b = tm.models["qwen3.5-9b"] ?? tm.models["qwen3.5-9b-q4_k_m"];
+        const m9bLabel = tm.models["qwen3.5-9b"] ? "qwen3.5-9b (RTX 5060)" : "qwen3.5-9b";
         const caseIds = (m9b ?? m4b)?.cases ?? [];
         const byId4 = new Map((m4b?.cases ?? []).map((c) => [c.id, c]));
         const byId9 = new Map((m9b?.cases ?? []).map((c) => [c.id, c]));
@@ -136,7 +137,7 @@ export function BenchmarksTab({
                 <div className="mt-1 text-lg font-extrabold text-brand-700 dark:text-blue-400">
                   {toFaDigits(m4b?.avg_score ?? 0)} / {toFaDigits(m9b?.avg_score ?? 0)}
                 </div>
-                <div className="mt-0.5 text-[10px] text-slate-500">4B GPU-Native | 9B CPU/GPU</div>
+                <div className="mt-0.5 text-[10px] text-slate-500">4B (RTX 4050) | 9B ({tm.models["qwen3.5-9b"] ? "RTX 5060 GPU" : "CPU/GPU"})</div>
               </div>
               <div className="card-muted p-4 text-center">
                 <div className="text-[11px] text-slate-500">میانگین <bdi className="font-mono">top_dense</bdi></div>
@@ -162,7 +163,7 @@ export function BenchmarksTab({
                     <th className="p-2.5">عنوان سناریو</th>
                     <th className="p-2.5">Recall هدف</th>
                     <th className="p-2.5"><bdi className="font-mono">qwen3.5:4b</bdi></th>
-                    <th className="p-2.5"><bdi className="font-mono">qwen3.5-9b</bdi></th>
+                    <th className="p-2.5"><bdi className="font-mono">{m9bLabel}</bdi></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -210,7 +211,10 @@ export function BenchmarksTab({
           "gemma3:4b-it-qat": "#d97706",
           "qwen3.5:4b": "#0f766e",
           "qwen3.5-9b-q4_k_m": "#1e40af",
+          "qwen3.5-9b": "#2563eb",
         };
+        const hasRtx5060 = modelEntries.some(([n, m]) => n === "qwen3.5-9b" || (m.hardware ?? "").includes("5060"));
+        const headerGpu = hasRtx5060 ? "RTX 5060 (8 GB) + تاریخچه RTX 4050 (6 GB)" : "RTX 4050 (6 GB VRAM)";
         const chartData = catKeys.map((ck) => {
           const row: Record<string, string | number> = { cat: catLabels[ck] };
           for (const [mName, mVal] of modelEntries) {
@@ -224,7 +228,7 @@ export function BenchmarksTab({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  ماتریس جامع {toFaDigits(comp.total_cases)} سناریو روی <bdi className="font-mono">RTX 4050 (6 GB VRAM)</bdi>
+                  ماتریس جامع {toFaDigits(comp.total_cases)} سناریو روی <bdi className="font-mono">{headerGpu}</bdi>
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500">
                   مقایسه هم‌شرایط ۳ مدل محلی روی ریاضی/اقساط، تقویم بخشودگی، ۹ کامنت واقعی، ۶ دامنه تخصصی، لبه حقوقی، تیم قرمز و ابهام شدید.
@@ -252,11 +256,14 @@ export function BenchmarksTab({
                 <tbody>
                   {modelEntries.map(([name, m]) => {
                     const vramNote =
-                      name === "qwen3.5:4b"
-                        ? "3.8 GB (100% GPU)"
-                        : name === "qwen3.5-9b-q4_k_m"
-                          ? "5.9 GB (CPU/GPU)"
-                          : "4.9 GB (CPU/GPU)";
+                      m.vram_note ??
+                      (name === "qwen3.5-9b"
+                        ? "5.3 GB (100% RTX 5060)"
+                        : name === "qwen3.5:4b"
+                          ? "3.8 GB (RTX 4050 GPU)"
+                          : name === "qwen3.5-9b-q4_k_m"
+                            ? "5.9 GB (RTX 4050 CPU/GPU)"
+                            : "4.9 GB (RTX 4050 CPU/GPU)");
                     return (
                       <tr key={name} className="border-b border-slate-100 dark:border-slate-800">
                         <td className="ltr-box p-3 font-mono font-bold">{name}</td>
@@ -305,13 +312,14 @@ export function BenchmarksTab({
       {llmModels.length > 0 && (
         <div className="card-surface overflow-hidden p-5">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-            بنچمارک واقعی مدل‌های بومی روی کارت گرافیک <bdi className="font-mono">RTX 4050 (6 GB VRAM)</bdi>
+            بنچمارک واقعی مدل‌های بومی روی کارت گرافیک <bdi className="font-mono">{ev.hardware ?? "RTX 5060 / RTX 4050"}</bdi>
           </h3>
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-right text-xs">
               <thead className="border-b border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950">
                 <tr>
                   <th className="p-3">مدل Ollama</th>
+                  <th className="p-3">سخت‌افزار</th>
                   <th className="p-3">تعداد ارزیابی</th>
                   <th className="p-3">عبور از منتقد</th>
                   <th className="p-3">اعتبار JSON-LD</th>
@@ -324,6 +332,7 @@ export function BenchmarksTab({
                 {llmModels.map(([name, m]) => (
                   <tr key={name} className="border-b border-slate-100 dark:border-slate-800">
                     <td className="ltr-box p-3 font-mono font-bold">{name}</td>
+                    <td className="ltr-box p-3 font-mono text-[11px] text-slate-500">{m.hardware?.includes("5060") ? "RTX 5060 (8GB)" : m.hardware?.includes("4050") ? "RTX 4050 (6GB)" : (m.hardware ?? "—")}</td>
                     <td className="p-3">{toFaDigits(m.evaluated)}</td>
                     <td className="p-3 font-bold text-emerald-700">{toFaDigits(Math.round(m.critic_pass_rate * 100))}٪</td>
                     <td className="p-3">{toFaDigits(m.jsonld_valid_count)} / {toFaDigits(m.evaluated)}</td>

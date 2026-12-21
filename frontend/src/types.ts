@@ -380,6 +380,7 @@ export interface StudioBundle {
       string,
       {
         evaluated: number;
+        hardware?: string;
         actions: Record<string, number>;
         critic_pass_count: number;
         critic_pass_rate: number;
@@ -399,6 +400,8 @@ export interface StudioBundle {
       string,
       {
         evaluated: number;
+        hardware?: string;
+        vram_note?: string;
         avg_score: number;
         pass_90_count: number;
         critic_pass_rate: number;
@@ -436,6 +439,7 @@ export interface StudioBundle {
       string,
       {
         total_cases: number;
+        hardware?: string;
         passed: number;
         avg_score: number;
         avg_recall: number;

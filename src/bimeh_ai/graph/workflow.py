@@ -443,9 +443,9 @@ def _ensure_model_ready(host: str, target_model: str) -> None:
 
 def _resolve_model_ctx(model: str, *, is_multipart: bool = False) -> int:
     m = (model or "").lower()
-    # Lock 9B to a fixed 6144 ctx on Windows RTX 4050: prevents 6144<->8192 reloads & CUDA v13 launch_fattn 0xc0000409 crashes!
+    # Honor configured OLLAMA_NUM_CTX (8192 default on 8 GB RTX 5060; set OLLAMA_NUM_CTX=6144 in .env for 6 GB RTX 4050)
     if "9b" in m:
-        return 6144
+        return settings.ollama_num_ctx
     if is_multipart:
         if "gemma" in m:
             return max(settings.ollama_num_ctx, 8192)
@@ -486,7 +486,7 @@ def _call_ollama_draft(
                 }
             ]
         )
-        eff_ctx = ctx_n if retry == 0 else (6144 if "9b" in model.lower() else max(ctx_n, 8192))
+        eff_ctx = ctx_n if "9b" in model.lower() else (ctx_n if retry == 0 else max(ctx_n, 8192))
         payload: dict[str, Any] = {
             "model": model,
             "stream": False,
@@ -769,6 +769,7 @@ def build_agent_graph(
         )
         top_dense = max((h.dense_score for h in hits), default=0.0)
         top_bm25 = max((h.bm25_score for h in hits), default=0.0)
+        dense_used = bool(mode in ("dense", "hybrid") and (top_dense > 0.0 or index.last_search_used_dense))
 
         # HITL verified memory lookup (never self-poisoned!)
         mem_hits: list[dict[str, Any]] = []
@@ -816,10 +817,15 @@ def build_agent_graph(
                 cs = registry.evaluate_amnesty(dom, ref_j)
                 if cs:
                     tool_outputs["verify_amnesty_window"] = cs.to_dict()
+                    status_label = (
+                        f"فعال — امروز آخرین روز مهلت تا پایان {format_jalali_fa(cs.valid_to_jalali or ref_j)}"
+                        if cs.state == "active" and cs.days_remaining == 0
+                        else f"{cs.state} ({cs.valid_from_jalali} تا {cs.valid_to_jalali})"
+                    )
                     tr.record(
                         "tool:verify_amnesty_window",
                         "ابزار MCP: وضعیت زنده طرح بخشودگی",
-                        f"وضعیت در {format_jalali_fa(ref_j)}: {cs.state} ({cs.valid_from_jalali} تا {cs.valid_to_jalali})",
+                        f"وضعیت در {format_jalali_fa(ref_j)}: {status_label}",
                         status="tool",
                         duration_ms=(time.perf_counter() - tt0) * 1000,
                         details=cs.to_dict(),
@@ -880,13 +886,13 @@ def build_agent_graph(
         has_vecs = index.embeddings is not None
         tr.record(
             "hybrid_retriever",
-            "۳. بازیابی ترکیبی (BM25 + Dense E5 + RRF)",
+            "۳. بازیابی ترکیبی (BM25 + Dense E5 + RRF)" if dense_used else "۳. بازیابی واژگانی (BM25 — حالت جایگزین بدون E5)",
             (
                 f"{to_persian_digits(len(hits))} بخش مرتبط از مقالات واقعی (بدون شناسه ثابت) + {to_persian_digits(len(mem_hits))} حافظه تأییدشده انسانی."
-                if has_vecs
-                else f"هشدار: بردار متراکم E5 بارگذاری نشده (فقط BM25)؛ {to_persian_digits(len(hits))} بخش بازیابی شد."
+                if dense_used
+                else f"مدل متراکم E5 در دسترس نبود (بازیابی BM25 فعال است)؛ {to_persian_digits(len(hits))} بخش مرتبط بازیابی شد."
             ),
-            status="ok" if (hits and has_vecs) else "warn",
+            status="ok" if (hits and dense_used) else "warn",
             duration_ms=(time.perf_counter() - t0) * 1000,
             details={
                 "post_ids": [h.chunk.post_id for h in hits],
@@ -895,13 +901,15 @@ def build_agent_graph(
                 "unique_posts": len({h.chunk.post_id for h in hits}),
                 "top_dense": round(top_dense, 4),
                 "top_bm25": round(top_bm25, 3),
-                "dense_enabled": has_vecs,
+                "dense_enabled": dense_used,
+                "embeddings_on_disk": has_vecs,
             },
         )
         return {
             "retrieved_chunks": [h.to_dict() for h in hits],
             "top_dense_score": top_dense,
             "top_bm25_score": top_bm25,
+            "dense_used": dense_used,
             "memory_hits": mem_hits,
             "tool_outputs": tool_outputs,
         }
@@ -1134,8 +1142,10 @@ def build_agent_graph(
             return list(dict.fromkeys(pids))
 
         def _clean_prose_output(ans_text: str) -> str:
-            """Deterministically removes stray '- **موضوع:**', '[منبع ۱، منبع ۵]', internal tags, and ' .' spacing."""
+            """Deterministically removes stray '- **موضوع:**', '[منبع ۱، منبع ۵]', '<br>', internal tags, and ' .' spacing."""
             s = (ans_text or "").replace("\r\n", "\n")
+            s = re.sub(r"<br\s*/?>", "\n", s, flags=re.IGNORECASE)
+            s = re.sub(r"\n{3,}", "\n\n", s)
             s = re.sub(r"^\s*[-*•]\s*\*\*موضوع\s*:\*\*\s*", "- ", s, flags=re.MULTILINE)
             s = re.sub(r"\s*\(?(?:کد\s*مرجع|post[_\s]?id\s*[:=])\s*#?\d+\)?", "", s, flags=re.IGNORECASE)
             s = re.sub(r"\s*\[(?:منبع\s*)?[۰-۹0-9]+(?:\s*[،,و]\s*(?:منبع\s*)?[۰-۹0-9]+)*\]", "", s)
@@ -1153,19 +1163,22 @@ def build_agent_graph(
         def _critic_check(draft: DraftPayload, resolved_pids: list[int]) -> list[str]:
             issues: list[str] = []
             ans = draft.answer_fa or ""
+            faq_sum = draft.faq_summary_fa or ""
             ans_n = normalize_persian(ans)
+            sum_n = normalize_persian(faq_sum)
+            both_n = f"{ans_n}\n{sum_n}"
             q = (draft.faq_question_fa or "").strip()
 
             # 1. Anti-prompt-leak & foreign-script (CJK) check
-            if _CJK_RE.search(ans + " " + q + " " + (draft.faq_summary_fa or "")):
+            if _CJK_RE.search(ans + " " + q + " " + faq_sum):
                 issues.append("foreign_script_leak")
-            lm = _INTERNAL_LEAK_RE.search(ans + " " + q)
+            lm = _INTERNAL_LEAK_RE.search(ans + " " + q + " " + faq_sum)
             if lm:
                 issues.append(f"prompt_leak:{lm.group(0)[:24]}")
             for leak in ("سند 1", "سند ۱", "سند 2", "سند ۲"):
-                if leak in ans_n:
+                if leak in both_n:
                     issues.append(f"prompt_leak:{leak}")
-            if "جدول زیر" in ans_n or "مطابق جدول" in ans_n:
+            if "جدول زیر" in both_n or "مطابق جدول" in both_n:
                 issues.append("dangling_table_ref")
 
             # 2. Strict citation check against resolved real post_ids
@@ -1180,7 +1193,7 @@ def build_agent_graph(
             active_year = registry.active_tariff_year(ref_j)
             prior_year = str(int(active_year) - 1)
             q_digits = normalize_digits(state.get("sanitized_query", "")).replace("٬", ",")
-            ans_digits = normalize_digits(ans).replace("٬", ",")
+            ans_digits = normalize_digits(ans + " " + faq_sum).replace("٬", ",")
             for s in registry.stale_number_map(prior_year):
                 val_s = str(s["value"])
                 val_c = f"{int(s['value']):,}"
@@ -1189,13 +1202,26 @@ def build_agent_graph(
                     if not any(tag in ans_digits for tag in (prior_year, "سال گذشته", "قدیمی", "منقضی", "پارسال")):
                         issues.append(f"stale_rate_leak:{val_s}")
 
-            # 4. Amnesty consistency against live calendar
+            # 4. Amnesty consistency against live calendar (checked in BOTH answer_fa and faq_summary_fa!)
             amnesty = tool_outputs.get("verify_amnesty_window")
+            calc_pen = tool_outputs.get("calc_delay_penalty") or {}
             user_asked_amnesty = any(w in state.get("normalized_query", "") for w in ("بخشود", "بخشش", "دیرکرد"))
-            if state.get("is_amnesty") and amnesty:
-                if amnesty["state"] == "expired" and "طرح فعال است" in ans_n:
+            if (state.get("is_amnesty") or amnesty) and amnesty:
+                if amnesty["state"] == "expired" and any(p in both_n for p in ("طرح فعال است", "همچنان فعال است", "الان فعال است")):
                     issues.append("expired_amnesty_claimed_active")
-            elif not state.get("is_amnesty") and not user_asked_amnesty and "طرح بخشودگی" in ans_n:
+                elif amnesty["state"] == "active" and re.search(
+                    r"(?:اکنون\s+پایان\s+یافته|مهلت(?:\s+(?:آن|طرح|مقرر))?\s+(?:گذشته|منقضی\s+شده|به\s+پایان\s+رسیده|تمام\s+شده)(?:\s+است)?|طرح\s+منقضی\s+شده\s+است|پایان\s+یافته\s+است|طرح\s+فعال\s+نیست)",
+                    both_n,
+                ):
+                    issues.append("active_amnesty_claimed_expired")
+                elif (
+                    amnesty["state"] == "active"
+                    and calc_pen.get("amnesty_eligible") is True
+                    and calc_pen.get("payable_penalty_toman") == 0
+                    and any(p in sum_n for p in ("باید جریمه پایه را پرداخت", "باید جریمه را پرداخت کنید"))
+                ):
+                    issues.append("summary_penalty_contradiction")
+            elif not state.get("is_amnesty") and not user_asked_amnesty and "طرح بخشودگی" in both_n:
                 issues.append("amnesty_overtrigger")
 
             if dom == "car_body" and ("بخشودگی بیمه بدنه فعال" in ans_n or "بیمه بدنه مشمول بخشودگی" in ans_n):
@@ -1308,8 +1334,23 @@ def build_agent_graph(
 
         tools_summary = json.dumps(_clean_tools_for_llm(tool_outputs), ensure_ascii=False, indent=1) if tool_outputs else "ندارد"
         tool_rules: list[str] = []
+        if tool_outputs.get("verify_amnesty_window"):
+            am_info = tool_outputs["verify_amnesty_window"]
+            if am_info.get("state") == "active":
+                final_day_note = (
+                    " امروز آخرین روز مهلت تا پایان شب است و طرح هنوز منقضی نشده است؛ هرگز نگو مهلت گذشته یا تمام شده است."
+                    if am_info.get("is_final_day") or am_info.get("days_remaining") == 0
+                    else f" ({to_persian_digits(am_info.get('days_remaining'))} روز مانده تا پایان مهلت)."
+                )
+                tool_rules.append(
+                    f"وضعیت زنده طرح بخشودگی: طرح هم‌اکنون در تاریخ مرجع فعال است (بازه {to_persian_digits(am_info.get('valid_from_jalali', ''))} تا {to_persian_digits(am_info.get('valid_to_jalali', ''))}، تخفیف {to_persian_digits(am_info.get('discount_percent', 100))}٪ مشروط به خرید بیمه‌نامه یک‌ساله؛ کوتاه‌مدت و پارکینگ منزل معاف نیستند).{final_day_note}"
+                )
+            elif am_info.get("state") == "expired":
+                tool_rules.append(
+                    f"وضعیت زنده طرح بخشودگی: مهلت این طرح در {to_persian_digits(am_info.get('valid_to_jalali', ''))} به پایان رسیده و اکنون فعال نیست."
+                )
         if tool_outputs.get("calc_delay_penalty"):
-            tool_rules.append("نتیجه محاسبه جریمه موجود است: روزهای خام، روزهای کسرشده معافیت، روزهای قابل محاسبه، نرخ روزانه، جریمه پایه، مبلغ قابل پرداخت نهایی، حفظ تخفیف عدم خسارت، و در صورت موجود بودن «راهکار به‌صرفه» (تبدیل بیمه ۶ ماهه به یک‌ساله برای بخشودگی ۱۰۰٪) را دقیق و به زبان ساده بیان کن.")
+            tool_rules.append("نتیجه محاسبه جریمه موجود است: روزهای خام، روزهای کسرشده معافیت، روزهای قابل محاسبه، نرخ روزانه، جریمه پایه، مبلغ قابل پرداخت نهایی، حفظ تخفیف عدم خسارت، و در صورت موجود بودن «راهکار به‌صرفه» (تبدیل بیمه ۶ ماهه به یک‌ساله برای بخشودگی ۱۰۰٪) را دقیق و به زبان ساده بیان کن. فیلد faq_summary_fa باید دقیقاً با حکم و مبلغ نهایی answer_fa هم‌خوان باشد.")
         if tool_outputs.get("calc_installment_plan"):
             tool_rules.append("نتیجه محاسبه اقساط موجود است: مبلغ کل، پیش‌پرداخت، تعداد اقساط و مبلغ دقیق هر قسط را عیناً بیان کن.")
         if tool_outputs.get("policy_rule_check"):
@@ -1413,6 +1454,10 @@ def build_agent_graph(
                     return f"عبارت سیستمی/داخلی ({code}) را از متن حذف کن."
                 if code == "expired_amnesty_claimed_active":
                     return "طرح بخشودگی در تاریخ امروز منقضی شده است؛ ادعا نکن فعال است."
+                if code == "active_amnesty_claimed_expired":
+                    return "طرح بخشودگی در تاریخ مرجع همچنان فعال است (اگر days_remaining=0 یعنی امروز آخرین روز مهلت تا پایان شب است)؛ در answer_fa و faq_summary_fa ننویس مهلت گذشته یا منقضی شده است."
+                if code == "summary_penalty_contradiction":
+                    return "فیلد faq_summary_fa با مبلغ صفر تومان در answer_fa تناقض دارد؛ خلاصه را دقیقاً هماهنگ با مبلغ نهایی صفر و فعال بودن بخشودگی اصلاح کن."
                 if code == "amnesty_overtrigger":
                     return "سؤال کاربر درباره بخشودگی نبوده؛ اشاره غیرضروری به بخشودگی را حذف کن."
                 return code
@@ -1538,7 +1583,13 @@ def build_agent_graph(
         if is_ollama_err:
             faq_q = "چگونه می‌توانم این پرسش را دوباره بررسی کنم؟"
             used_pids: list[int] = []
-        elif _INTERNAL_LEAK_RE.search(ans_fa) or _CJK_RE.search(ans_fa) or (action == "escalate_no_evidence" and critic_failed):
+        elif (
+            _INTERNAL_LEAK_RE.search(ans_fa)
+            or _INTERNAL_LEAK_RE.search(faq_summary)
+            or _CJK_RE.search(ans_fa)
+            or _CJK_RE.search(faq_summary)
+            or (action == "escalate_no_evidence" and critic_failed)
+        ):
             faq_q = "چگونه می‌توانم درباره این پرسش مشاوره تخصصی بیمه دریافت کنم؟"
             ans_fa = "برای جلوگیری از ارائه پاسخ غیردقیق، این پرسش نیازمند بررسی کارشناس است. لطفاً با پشتیبانی شبانه‌روزی ۰۲۱-۴۳۷۲ تماس بگیرید."
             faq_summary = ans_fa
@@ -1763,6 +1814,9 @@ def build_agent_graph(
             tools.get(k)
             for k in (
                 "calc_delay_penalty",
+                "verify_amnesty_window",
+                "policy_rule_check",
+                "calc_installment_plan",
                 "calc_lasik_diopters",
                 "calc_samas_fuel_quota",
                 "calc_social_security_1405",
@@ -1772,8 +1826,12 @@ def build_agent_graph(
             return "synthesize"
         if not chunks:
             return "fast_gate"
-        # Honest abstention threshold ONLY when dense vectors exist (and raw query wasn't inflated!)
-        if index.embeddings is not None and state.get("top_dense_score", 0.0) < dense_threshold_low:
+        # Honest abstention threshold ONLY when the dense encoder actually ran!
+        if state.get("dense_used", False):
+            if state.get("top_dense_score", 0.0) < dense_threshold_low:
+                return "fast_gate"
+        elif len(index.chunks) >= 20 and state.get("top_bm25_score", 0.0) < 8.0:
+            # BM25-only fallback gate (skip on tiny unit-test corpora where IDF is near zero)
             return "fast_gate"
         return "synthesize"
 

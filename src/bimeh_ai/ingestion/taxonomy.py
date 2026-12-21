@@ -42,8 +42,16 @@ class TaxonomyConfig:
 
     def classify_domain(self, text: str, *, fallback_title: str = "") -> tuple[str, float]:
         """Weighted keyword scoring returning (domain_scope, confidence 0..1)."""
+        import re
+
         text_n = normalize_persian(text, expand_colloquial=True).lower()
         title_n = normalize_persian(fallback_title, expand_colloquial=True).lower()
+        # Exclude simile comparisons ("مثل ماشین صفر") when counting primary vehicle mentions
+        text_no_simile = re.sub(r"(?:مثل|مانند|شبیه)\s+(?:یک\s+)?(?:ماشین|خودرو|سواری|موتور(?:سیکلت|\s+سیکلت)?)", " ", text_n)
+
+        car_markers = ("پراید", "پژو", "سمند", "تیبا", "دنا", "ماشین", "خودرو", "سواری", "کامیون", "وانت", "پیکان", "سپند", "تاکسی")
+        moto_count = sum(text_no_simile.count(m) for m in ("موتور", "متور", "هوندا"))
+        car_count = sum(len(re.findall(re.escape(cm), text_no_simile)) for cm in car_markers)
 
         # Priority tie-breaking handles multi-mention insurance queries cleanly
         priority = (
@@ -66,12 +74,42 @@ class TaxonomyConfig:
             "car_thirdparty": ("بیمه شخص ثالث", "شخص ثالث", "بیمه ثالث"),
         }
         for dom in priority:
-            kws = [normalize_persian(k, expand_colloquial=True).lower() for k in self.domains.get(dom, {}).get("keywords", [])]
-            q_hits = sum(1.5 if len(k.split()) >= 2 else 1.0 for k in kws if k and k in text_n)
-            t_hits = sum(0.8 if len(k.split()) >= 2 else 0.5 for k in kws if k and k in title_n)
+            kws = sorted(
+                (normalize_persian(k, expand_colloquial=True).lower() for k in self.domains.get(dom, {}).get("keywords", [])),
+                key=len,
+                reverse=True,
+            )
+            matched_q: list[str] = []
+            q_hits = 0.0
+            for k in kws:
+                if not k or k not in text_n:
+                    continue
+                # Avoid double-counting substrings already covered by a longer matched keyword (e.g. "ثالث" inside "شخص ثالث")
+                if any(k in prev for prev in matched_q):
+                    continue
+                if dom == "car_thirdparty" and k in ("ماشین", "خودرو", "سواری") and k not in text_no_simile:
+                    continue
+                matched_q.append(k)
+                q_hits += 1.5 if len(k.split()) >= 2 else 1.0
+            matched_t: list[str] = []
+            t_hits = 0.0
+            for k in kws:
+                if not k or k not in title_n:
+                    continue
+                if any(k in prev for prev in matched_t):
+                    continue
+                matched_t.append(k)
+                t_hits += 0.8 if len(k.split()) >= 2 else 0.5
             # Motorcycle-specific entities outrank generic third-party terms (motorcycles also use third-party!)
             bonus_val = 9.0 if dom == "motorcycle" else 6.0
-            bonus = bonus_val if any(normalize_persian(p, expand_colloquial=True).lower() in text_n for p in explicit_product_bonus.get(dom, ())) else 0.0
+            has_bonus_kw = any(
+                normalize_persian(p, expand_colloquial=True).lower() in text_n
+                for p in explicit_product_bonus.get(dom, ())
+            )
+            if dom == "car_thirdparty" and has_bonus_kw and moto_count > 0 and car_count <= moto_count:
+                # Motorcycles also carry third-party insurance; don't let "شخص ثالث" steal a motorcycle query!
+                has_bonus_kw = False
+            bonus = bonus_val if has_bonus_kw else 0.0
             if q_hits > 0 or bonus > 0:
                 scores[dom] = q_hits * 2.0 + t_hits + bonus
             elif t_hits > 0:

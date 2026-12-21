@@ -237,6 +237,11 @@ class HybridIndex:
         self._embedder: Any = None
         self._embedder_failed: bool = False
         self.embed_model_name: str = settings.embed_model
+        self.last_search_used_dense: bool = False
+
+    def has_active_dense_encoder(self) -> bool:
+        """True only when embeddings exist on disk AND the dense encoder loaded successfully."""
+        return self.embeddings is not None and self._embedder is not None
 
     def _get_embedder(self, *, allow_download: bool = False):
         if self._embedder is not None:
@@ -428,6 +433,7 @@ class HybridIndex:
         Branch directories are excluded on regular policy queries and automatically unlocked on city/branch queries!
         """
         if not self.chunks or self.bm25 is None:
+            self.last_search_used_dense = False
             return []
 
         want_branches = is_branch_lookup_query(raw_query) if include_branches is None else include_branches
@@ -466,6 +472,7 @@ class HybridIndex:
         bm25_ranked = sorted(eligible, key=lambda idx: float(bm25_scores[idx]), reverse=True)
         bm25_rank_pos = {idx: r for r, idx in enumerate(bm25_ranked, start=1)}
         use_dense_rrf = has_dense and bool(dense_scores.any())
+        self.last_search_used_dense = use_dense_rrf
         dense_rank_pos: dict[int, int] = {}
         if use_dense_rrf:
             dense_ranked = sorted(eligible, key=lambda idx: float(dense_scores[idx]), reverse=True)
@@ -598,6 +605,7 @@ class HybridIndex:
 
         merged_score: dict[str, float] = {}
         best_obj: dict[str, RetrievedChunk] = {}
+        any_dense_used = False
         per_q_k = 5
         tax = load_taxonomy()
         for q_idx, sq in enumerate(all_qs[:7]):
@@ -617,12 +625,15 @@ class HybridIndex:
                 include_branches=sq_branch,
                 use_dense_encoder=use_dense_encoder,
             )
+            if self.last_search_used_dense:
+                any_dense_used = True
             for rank, h in enumerate(hits, start=1):
                 cid = h.chunk.chunk_id
                 contrib = weight * (1.0 / (20.0 + rank)) + (0.015 if h.chunk.content_type == "branch_directory" and want_branches else 0.0)
                 merged_score[cid] = merged_score.get(cid, 0.0) + contrib
                 if cid not in best_obj or h.final_score > best_obj[cid].final_score:
                     best_obj[cid] = h
+        self.last_search_used_dense = any_dense_used
 
         ranked_cids = sorted(merged_score.keys(), key=lambda cid: merged_score[cid], reverse=True)
         out: list[RetrievedChunk] = []

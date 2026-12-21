@@ -72,6 +72,7 @@ export default function App() {
   const [visionModel, setVisionModel] = useState("qwen2.5vl:7b");
   const [gpuLabel, setGpuLabel] = useState("");
   const [sidecarInfo, setSidecarInfo] = useState("");
+  const [probing, setProbing] = useState(false);
   const [authNeeded, setAuthNeeded] = useState(false);
   const [availableModels, setAvailableModels] = useState<LocalModelOption[]>([]);
   const [selectedModel, setSelectedModel] = useState(() => {
@@ -145,12 +146,16 @@ export default function App() {
       }
       return;
     }
+    setProbing(true);
+    if (!silent) {
+      setSidecarInfo("در حال بررسی اتصال به سرور GPU (در تونل عمومی ممکن است ۱۰ تا ۲۰ ثانیه طول بکشد)...");
+    }
     try {
       const headers: Record<string, string> = {};
       if (keyInput.trim()) headers["X-Demo-Key"] = keyInput.trim();
       const r = await fetch(`${clean}/api/v1/health`, {
         headers,
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(25000),
       });
       if (!r.ok) {
         if (r.status === 530) {
@@ -234,6 +239,8 @@ export default function App() {
           notify("سرور GPU پیدا نشد — همچنان می‌توانید آزادانه با موتور زنده مرورگر کار کنید.");
         }
       }
+    } finally {
+      setProbing(false);
     }
   }
 
@@ -407,10 +414,11 @@ export default function App() {
               />
               <button
                 type="button"
+                disabled={probing}
                 onClick={() => void probeSidecar(sidecarUrl, demoKey, false)}
                 className="btn-primary py-1.5 text-xs"
               >
-                بررسی اتصال
+                {probing ? "در حال بررسی..." : "بررسی اتصال"}
               </button>
               {sidecarConnected && (
                 <button

@@ -642,3 +642,131 @@ def test_taxonomy_and_amount_normalization():
     assert len(tokenize_persian("سلام وقتتون بخیر جریمه موتور چقدر است؟")) >= 2
     draft = audit_single_draft("بیمه 1405", "عدد خراب 1,23,4567 تومان است.")
     assert draft["facts_extracted"] >= 1
+
+
+def test_bm25_fallback_gating_final_day_wording_and_moto_routing(tmp_path: Path, monkeypatch):
+    import numpy as np
+
+    from bimeh_ai.graph import workflow as wf
+    from bimeh_ai.retrieval.temporal_registry import load_temporal_registry
+
+    # 1. Query #3 motorcycle vs car simile classification
+    tax = load_taxonomy()
+    u3 = "تازه موتور صفر خریدم، آیا مثل ماشین صفر خودش بیمه شخص ثالث داره؟ و از کجا می‌تونم تاریخچه پلاک موتور رو آنلاین استعلام بگیرم؟"
+    dom_u3, _ = tax.classify_domain(u3)
+    assert dom_u3 == "motorcycle"
+
+    # 2. Final active day (1405/09/30, days_remaining=0) must state final day / still active, never expired
+    cs = load_temporal_registry().evaluate_amnesty("motorcycle", "1405/09/30")
+    assert cs is not None and cs.state == "active" and cs.days_remaining == 0
+    cs_dict = cs.to_dict()
+    assert cs_dict["is_final_day"] is True
+    assert "منقضی نشده" in cs_dict["status_note_fa"]
+
+    pen_final = calculate_delay_penalty(
+        PenaltyCalculationInput(
+            domain="motorcycle",
+            vehicle_class="single_cyl",
+            days_uninsured=2555,
+            reference_jalali="1405/09/30",
+            policy_term="annual",
+        )
+    )
+    assert pen_final.amnesty_state == "active"
+    assert pen_final.payable_penalty_toman == 0
+    assert "۰ روز مانده" not in pen_final.summary_fa
+    assert "آخرین روز" in pen_final.summary_fa
+
+    # 3. BM25-only fallback (embeddings on disk, embedder returns None) MUST synthesize strong hits, NOT escalate!
+    idx = HybridIndex(index_dir=tmp_path / "bm25_fb_idx")
+    articles = [
+        {
+            "id": 5000 + i,
+            "title": f"مقاله عمومی بیمه شماره {i}",
+            "url": f"https://bimeh.com/mag/art-{i}/",
+            "domain_scope": "general",
+            "content_type": "service_guide",
+            "effective_year": "1405",
+            "modified_jalali": "1405/09/01",
+            "content_hash": f"h{i}",
+            "markdown": f"متن آزمایشی درباره خدمات عمومی بیمه شماره {i}.",
+            "content": f"متن آزمایشی درباره خدمات عمومی بیمه شماره {i}.",
+        }
+        for i in range(25)
+    ]
+    articles.append(
+        {
+            "id": 5099,
+            "title": "نحوه استعلام تاریخچه پلاک موتورسیکلت و بیمه شخص ثالث ۱۴۰۵",
+            "url": "https://bimeh.com/mag/moto-plate-test/",
+            "domain_scope": "motorcycle",
+            "content_type": "regulatory_guide",
+            "effective_year": "1405",
+            "modified_jalali": "1405/09/14",
+            "content_hash": "hmoto",
+            "markdown": "استعلام تاریخچه پلاک موتورسیکلت صفر از سامانه سنهاب و پلیس ۱۰ امکان‌پذیر است و موتور صفر مانند خودرو بیمه شخص ثالث می‌خواهد.",
+            "content": "استعلام تاریخچه پلاک موتورسیکلت صفر از سامانه سنهاب و پلیس ۱۰ امکان‌پذیر است و موتور صفر مانند خودرو بیمه شخص ثالث می‌خواهد.",
+        }
+    )
+    idx.build(articles, compute_dense=False, save=False)
+    # Simulate embeddings.npy present on disk while offline embedder fails to load
+    idx.embeddings = np.ones((len(idx.chunks), 4), dtype=np.float32)
+    monkeypatch.setattr(idx, "_get_embedder", lambda **_kw: None)
+
+    def _fake_good(*_args, **_kwargs):
+        return wf.DraftPayload(
+            faq_question_fa="استعلام تاریخچه پلاک موتور چگونه است؟",
+            faq_summary_fa="از طریق سامانه سنهاب انجام می‌شود.",
+            answer_fa="استعلام تاریخچه پلاک موتورسیکلت صفر از سامانه سنهاب و پلیس ۱۰ انجام می‌شود.",
+            used_source_indices=[1],
+            confidence="medium",
+        )
+
+    monkeypatch.setattr(wf, "_call_ollama_draft", _fake_good)
+    resp_u3 = wf.run_agent_query(u3, index=idx, reference_iso="2026-12-21", use_llm=True)
+    assert resp_u3["engine_mode"] == "ollama_langgraph"
+    assert resp_u3["action"] == "answer"
+    assert resp_u3["domain_scope"] == "motorcycle"
+    ret_step = next(t for t in resp_u3["trace"] if t["node"] == "hybrid_retriever")
+    assert ret_step["details"]["dense_enabled"] is False
+    assert ret_step["details"]["embeddings_on_disk"] is True
+
+    # 4. Critic catches active amnesty claimed expired in answer_fa OR faq_summary_fa!
+    def _fake_contradict_summary(*_args, **_kwargs):
+        return wf.DraftPayload(
+            faq_question_fa="جریمه دیرکرد موتور در آذر ۱۴۰۵ چقدر است؟",
+            faq_summary_fa="مهلت بخشودگی اکنون پایان یافته و باید جریمه پایه را پرداخت کنید.",
+            answer_fa="طرح بخشودگی آذر ۱۴۰۵ همچنان فعال است و تا پایان روز ۳۰ آذر ۱۴۰۵ جریمه صفر است.",
+            used_source_indices=[1],
+            confidence="medium",
+        )
+
+    monkeypatch.setattr(wf, "_call_ollama_draft", _fake_contradict_summary)
+    resp_u1 = wf.run_agent_query(
+        "سلام من از زمان بخشودگی جرایم بیمه موتور سیکلت دیر مطلع شدم. آیا الان در آذر ۱۴۰۵ طرح بخشودگی فعال هست و چه شرطی داره؟",
+        index=idx,
+        reference_iso="2026-12-21",
+        use_llm=True,
+    )
+    assert resp_u1["critic_passed"] is False
+    assert "active_amnesty_claimed_expired" in resp_u1["critic_issues"]
+
+    # 5. Future tense ("پس از ۳۰ آذر منقضی می‌شود") MUST NOT trigger active_amnesty_claimed_expired!
+    def _fake_future_tense(*_args, **_kwargs):
+        return wf.DraftPayload(
+            faq_question_fa="آیا طرح بخشودگی جریمه موتور فعال است؟",
+            faq_summary_fa="طرح بخشودگی در ۳۰ آذر ۱۴۰۵ فعال است و پس از آن منقضی می‌شود.",
+            answer_fa="بله، امروز ۳۰ آذر ۱۴۰۵ آخرین روز فعال بودن طرح بخشودگی ۱۰۰ درصدی است و شرط آن خرید بیمه‌نامه یک‌ساله است. پس از پایان روز ۳۰ آذر طرح منقضی می‌شود.",
+            used_source_indices=[1],
+            confidence="medium",
+        )
+
+    monkeypatch.setattr(wf, "_call_ollama_draft", _fake_future_tense)
+    resp_ok = wf.run_agent_query(
+        "آیا الان در آذر ۱۴۰۵ طرح بخشودگی بیمه موتور فعال هست؟",
+        index=idx,
+        reference_iso="2026-12-21",
+        use_llm=True,
+    )
+    assert resp_ok["critic_passed"] is True
+    assert resp_ok["action"] == "answer"

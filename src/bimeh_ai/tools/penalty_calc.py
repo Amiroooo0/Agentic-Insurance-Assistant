@@ -119,17 +119,24 @@ def calculate_delay_penalty(inp: PenaltyCalculationInput) -> PenaltyCalculationR
     )
     compliant_alt = ""
     if amnesty_state == "active" and amnesty_eligible:
+        end_j = amnesty.valid_to_jalali if amnesty and amnesty.valid_to_jalali else "۱۴۰۵/۰۹/۳۰"
+        if days_rem == 0:
+            window_note = f"امروز آخرین روز مهلت است و طرح تا پایان روز {to_persian_digits(end_j)} همچنان فعال است و منقضی نشده"
+        else:
+            window_note = f"{to_persian_digits(days_rem)} روز مانده تا پایان مهلت {to_persian_digits(end_j)}"
         amnesty_line = (
-            f"با فعال بودن طرح بخشودگی آذر ۱۴۰۵ ({to_persian_digits(days_rem)} روز مانده تا پایان مهلت ۱۴۰۵/۰۹/۳۰)، "
+            f"با فعال بودن طرح بخشودگی آذر ۱۴۰۵ ({window_note})، "
             f"در صورت خرید بیمه‌نامه یک‌ساله مبلغ {format_toman_fa(discount)} جریمه به‌صورت کامل (۱۰۰٪) بخشیده شده و مبلغ قابل پرداخت جریمه صفر تومان است."
         )
     elif amnesty_state == "active" and not amnesty_eligible and effective_short_term:
+        end_j = amnesty.valid_to_jalali if amnesty and amnesty.valid_to_jalali else "۱۴۰۵/۰۹/۳۰"
+        final_txt = " (امروز آخرین روز مهلت تا پایان شب است)" if days_rem == 0 else ""
         compliant_alt = (
-            f"راهکار به‌صرفه: اگر به‌جای بیمه‌نامه {to_persian_digits(inp.policy_term_months)} ماهه، یک بیمه‌نامه یک‌ساله (نقدی یا اقساطی) تا پایان مهلت بخشودگی (۱۴۰۵/۰۹/۳۰) خریداری کنید، "
+            f"راهکار به‌صرفه: اگر به‌جای بیمه‌نامه {to_persian_digits(inp.policy_term_months)} ماهه، یک بیمه‌نامه یک‌ساله (نقدی یا اقساطی) تا پایان مهلت بخشودگی ({to_persian_digits(end_j)}) خریداری کنید، "
             f"تمام {format_toman_fa(base_penalty)} جریمه دیرکرد بخشیده شده و مبلغ قابل پرداخت جریمه صفر تومان می‌شود."
         )
         amnesty_line = (
-            f"طرح بخشودگی در تاریخ {inp.reference_jalali} فعال است، اما صرفاً مشمول خرید بیمه‌نامه یک‌ساله (نقد یا اقساط) می‌شود؛ "
+            f"طرح بخشودگی در تاریخ {inp.reference_jalali} فعال است{final_txt}، اما صرفاً مشمول خرید بیمه‌نامه یک‌ساله (نقد یا اقساط) می‌شود؛ "
             f"برای بیمه‌نامه کوتاه‌مدت ({to_persian_digits(inp.policy_term_months)} ماهه) بخشودگی اعمال نمی‌شود و جریمه قابل پرداخت "
             f"{format_toman_fa(payable)} است. {compliant_alt}"
         )
