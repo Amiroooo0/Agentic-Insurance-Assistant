@@ -452,6 +452,7 @@ def main() -> None:
 
     report: dict[str, Any] = {
         "tag": tag,
+        "hardware": settings.gpu_label,
         "total_cases": len(cases),
         "models": {},
     }
@@ -515,6 +516,7 @@ def main() -> None:
         ok_runs = [r for r in runs if "response" in r]
         report["models"][mdl] = {
             "evaluated": len(runs),
+            "hardware": settings.gpu_label,
             "avg_score": round(sum(scores) / n, 1),
             "pass_90_count": sum(1 for s in scores if s >= 90),
             "critic_pass_rate": round(sum(1 for r in ok_runs if r["response"]["critic_passed"]) / max(len(ok_runs), 1), 3),

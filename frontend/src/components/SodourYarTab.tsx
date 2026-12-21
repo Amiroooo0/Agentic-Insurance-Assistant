@@ -758,7 +758,7 @@ export function SodourYarTab({
             occlude_usage: gOcclude,
             heavy_blur: gBlur,
           }),
-          signal: AbortSignal.timeout(15000),
+          signal: AbortSignal.timeout(30000),
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({ detail: "خطا در تولید کارت روی سرور" }));

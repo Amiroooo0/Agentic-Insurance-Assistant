@@ -34,17 +34,11 @@ export function OverviewTab({
   const audit = bundle.audit_report;
   const evalRep = bundle.eval_report;
   const comp4b = bundle.comprehensive_bench?.models?.["qwen3.5:4b"];
-  const comp9b = bundle.comprehensive_bench?.models?.["qwen3.5-9b-q4_k_m"];
+  const comp9bNew = bundle.comprehensive_bench?.models?.["qwen3.5-9b"];
+  const comp9b = comp9bNew ?? bundle.comprehensive_bench?.models?.["qwen3.5-9b-q4_k_m"];
   const primaryBench = evalRep.llm_benchmarks?.[bundle.meta.primary_model] ?? Object.values(evalRep.llm_benchmarks ?? {})[0];
-  const headlineAvgSec = comp4b?.llm_avg_latency_sec ?? primaryBench?.llm_avg_latency_sec ?? 0;
-  const headlineOverallSec = comp4b
-    ? Number(
-        (
-          (comp4b.llm_avg_latency_sec * comp4b.llm_calls + (comp4b.fast_path_avg_ms / 1000) * comp4b.fast_path_calls) /
-          Math.max(comp4b.evaluated, 1)
-        ).toFixed(2),
-      )
-    : (primaryBench?.overall_avg_latency_sec ?? 0);
+  const headlineComp = comp9bNew ?? comp4b;
+  const headlineAvgSec = headlineComp?.llm_avg_latency_sec ?? primaryBench?.llm_avg_latency_sec ?? 0;
 
   const versionChartData = [
     ...bundle.baselines.map((b) => ({
@@ -52,19 +46,24 @@ export function OverviewTab({
       llmSec: b.llm_avg_latency_sec,
       overallSec: b.overall_avg_latency_sec,
     })),
-    ...(headlineAvgSec > 0
+    ...(comp4b
       ? [
           {
-            name: "v1.0 (4B GPU)",
-            llmSec: headlineAvgSec,
-            overallSec: headlineOverallSec,
+            name: "v1.0 (4B)",
+            llmSec: comp4b.llm_avg_latency_sec,
+            overallSec: Number(
+              (
+                (comp4b.llm_avg_latency_sec * comp4b.llm_calls + (comp4b.fast_path_avg_ms / 1000) * comp4b.fast_path_calls) /
+                Math.max(comp4b.evaluated, 1)
+              ).toFixed(2),
+            ),
           },
         ]
       : []),
     ...(comp9b
       ? [
           {
-            name: "v1.0 (9B)",
+            name: comp9bNew ? "v1.1 (9B GPU)" : "v1.0 (9B)",
             llmSec: comp9b.llm_avg_latency_sec,
             overallSec: Number(
               (
@@ -86,7 +85,7 @@ export function OverviewTab({
   const roleHighlight: Record<RoleLens, string> = {
     overview: "نمای کامل پلتفرم بومی چندعاملی، ممیزی خودکار GEO و آزمایشگاه صدور-یار.",
     ceo: "تمرکز بر بازگشت سرمایه روی GPU مشترک، مقایسه شفاف با معیار ازکی (۳۵٪ ← ۹٪) و صفر وابستگی به API خارجی.",
-    cto: "تمرکز بر معماری LangGraph + FastMCP، قرارداد Drop-in دات‌نت (.NET 8)، مهار Prompt Injection و بنچمارک واقعی RTX 4050.",
+    cto: "تمرکز بر معماری LangGraph + FastMCP، قرارداد Drop-in دات‌نت (.NET 8)، مهار Prompt Injection و بنچمارک واقعی RTX 5060 / 4050.",
     seo: "تمرکز بر کشف بدون هاردکد تناقض‌های عددی/زمانی در مقالات مجله، نمره AI Overviews / GEO و تولید /llms.txt.",
     ops: "تمرکز بر کاهش تماس تکراری با ابزار محاسبه دقیق جریمه، بسته ارجاع هوشمند پرونده جرحی و کنترل پیش‌صدور صدور-یار.",
   };
@@ -111,9 +110,15 @@ export function OverviewTab({
       tone: "text-emerald-700 dark:text-emerald-400",
     },
     {
-      label: headlineAvgSec > 0 ? "سریع‌ترین مدل (بنچمارک RTX 4050)" : "سرعت موتور محلی مرورگر",
+      label: headlineAvgSec > 0
+        ? (comp9bNew ? "مدل فعال qwen3.5-9b (RTX 5060)" : "سریع‌ترین مدل (بنچمارک RTX 4050)")
+        : "سرعت موتور محلی مرورگر",
       value: headlineAvgSec > 0 ? `${toFaDigits(headlineAvgSec)} ثانیه` : "زیر ۵ ms",
-      sub: headlineAvgSec > 0 ? `4B: ۹۸.۲/۱۰۰ (۱۰۰٪ GPU) • 9B: ۹۹.۶/۱۰۰` : "BM25 + PII + ماشین‌حساب قطعی (آماده اتصال Ollama)",
+      sub: headlineAvgSec > 0
+        ? (comp9bNew
+            ? `9B: ${toFaDigits(comp9bNew.avg_score)}/۱۰۰ (۱۰۰٪ GPU) • صدور-یار: ۷/۷`
+            : `4B: ۹۸.۲/۱۰۰ (۱۰۰٪ GPU) • 9B: ۹۹.۶/۱۰۰`)
+        : "BM25 + PII + ماشین‌حساب قطعی (آماده اتصال Ollama)",
       tone: "text-indigo-700 dark:text-indigo-400",
     },
   ];

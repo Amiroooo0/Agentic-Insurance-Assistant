@@ -337,7 +337,7 @@ def run_llm_showcase_and_benchmark(
 
     per_model: dict[str, Any] = {}
     for mdl in models:
-        print(f"\n--- Live Ollama Benchmark on RTX 4050: {mdl} ({len(selected)} real comments) ---")
+        print(f"\n--- Live Ollama Benchmark on {settings.gpu_label}: {mdl} ({len(selected)} real comments) ---")
         runs = []
         llm_lats = []
         fast_lats = []
@@ -386,6 +386,7 @@ def run_llm_showcase_and_benchmark(
         llm_lats_sorted = sorted(llm_lats)
         per_model[mdl] = {
             "evaluated": len(runs),
+            "hardware": settings.gpu_label,
             "actions": dict(actions),
             "critic_pass_count": critic_ok,
             "critic_pass_rate": round(critic_ok / max(len(runs), 1), 3),
@@ -428,26 +429,37 @@ def main() -> None:
 
     llm_benchmarks: dict[str, Any] = {}
     if not skip_llm and models_arg:
-        print("\n=== [4/4] Live RTX 4050 Ollama Model Benchmarks ===")
+        print(f"\n=== [4/4] Live {settings.gpu_label} Ollama Model Benchmarks ===")
         llm_benchmarks = run_llm_showcase_and_benchmark(idx, comments, ref_iso, models_arg, sample_count=sample_count)
     else:
         print("\n=== [4/4] Skipping live Ollama benchmarks (pass model names to run) ===")
 
     out_dir = settings.data_dir / "generated"
     out_dir.mkdir(parents=True, exist_ok=True)
+    out_file = out_dir / "eval_report_v1.json"
+    if "--merge" in sys.argv and out_file.exists():
+        prev = json.loads(out_file.read_text(encoding="utf-8"))
+        prev_llms = prev.get("llm_benchmarks", {})
+        for pk, pv in prev_llms.items():
+            if pk not in llm_benchmarks:
+                pv.setdefault("hardware", prev.get("hardware", "historical GPU"))
+                llm_benchmarks[pk] = pv
     report = {
         "generated_at_iso": ref_iso,
         "generated_at_jalali": ref_j,
-        "hardware": "NVIDIA GeForce RTX 4050 Laptop GPU (6 GB VRAM) + 15.6 GB RAM",
+        "hardware": settings.gpu_label,
+        "embed_model": idx.embed_model_name,
+        "embed_dim": int(idx.embeddings.shape[1]) if idx.embeddings is not None else 0,
+        "has_dense_vectors": idx.has_active_dense_encoder(),
         "retrieval_ablation": ablation,
         "auditor_planted_benchmark": auditor_bench,
         "red_team_suite": red_team,
         "llm_benchmarks": llm_benchmarks,
     }
-    (out_dir / "eval_report_v1.json").write_text(
+    out_file.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    print(f"\nSaved -> {out_dir / 'eval_report_v1.json'}")
+    print(f"\nSaved -> {out_file}")
 
 
 if __name__ == "__main__":
