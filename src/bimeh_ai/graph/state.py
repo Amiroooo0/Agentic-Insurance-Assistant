@@ -80,6 +80,8 @@ class GraphState(TypedDict, total=False):
     prompt_injection_detected: bool
 
     # Planner
+    sub_queries: list[str]
+    effective_reference_jalali: str
     domain_scope: str
     domain_confidence: float
     intents: list[str]
@@ -100,6 +102,7 @@ class GraphState(TypedDict, total=False):
 
     # Synthesis + Critic Loop
     draft_faq_question_fa: str
+    draft_faq_summary_fa: str
     draft_answer_fa: str
     draft_date_note_fa: str
     draft_source_ids: list[int]

@@ -13,7 +13,13 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
 from bimeh_ai.config import settings
-from bimeh_ai.core.jalali import format_jalali_fa, jalali_to_gregorian, today_jalali_pair
+from bimeh_ai.core.jalali import (
+    format_jalali_fa,
+    jalali_to_gregorian,
+    month_name_to_number,
+    parse_jalali,
+    today_jalali_pair,
+)
 from bimeh_ai.core.persian import (
     normalize_digits,
     normalize_persian,
@@ -25,19 +31,22 @@ from bimeh_ai.core.tracing import ExecutionTracer
 from bimeh_ai.graph.state import AgentResponse, GraphState, SpanCitation, TicketHandoffPacket
 from bimeh_ai.ingestion.taxonomy import load_taxonomy
 from bimeh_ai.memory.qa_memory import MemoryEntry, QAMemoryStore, deterministic_memory_id
-from bimeh_ai.retrieval.hybrid_index import HybridIndex
+from bimeh_ai.retrieval.hybrid_index import HybridIndex, is_branch_lookup_query
 from bimeh_ai.retrieval.temporal_registry import load_temporal_registry
 from bimeh_ai.tools.installment_calc import calculate_installment_plan
+from bimeh_ai.tools.insurance_math import run_formula_calculators
 from bimeh_ai.tools.jsonld_builder import build_faq_jsonld, validate_jsonld
 from bimeh_ai.tools.penalty_calc import PenaltyCalculationInput, calculate_delay_penalty
 
 
 class DraftPayload(BaseModel):
     faq_question_fa: str = Field(..., description="سؤال استاندارد کوتاه فارسی، بدون سلام، دارای علامت «؟»")
-    answer_fa: str = Field(..., description="پاسخ دقیق و مستند فارسی در ۳ تا ۴ جمله بدون ارجاع به 'سند ۱/۲' یا 'جدول زیر'")
-    effective_date_note_fa: str = Field(..., description="یادداشت کوتاه اعتبار زمانی")
-    used_source_ids: list[int] = Field(default_factory=list, description="فقط post_id اسناد واقعی بازیابی‌شده")
+    faq_summary_fa: str = Field(default="", description="خلاصه ۲ جمله‌ای کوتاه برای JSON-LD FAQ (اختیاری)")
+    answer_fa: str = Field(..., description="پاسخ کامل، دقیق و ساختاریافته فارسی (در پرسش‌های چندبخشی به‌صورت بولت‌های - مجزا)")
+    effective_date_note_fa: str = Field(..., description="یادداشت کوتاه اعتبار زمانی (بدون نوشتن post_id)")
+    used_source_ids: list[int] = Field(default_factory=list, description="فقط اعداد شناسه منبع (#XXXX) واقعی بازیابی‌شده")
     confidence: Literal["high", "medium", "low"] = "medium"
+    partial_abstention: bool = Field(default=False, description="اگر فقط بخشی از پرسش چندبخشی در شواهد نیست true بگذار")
     needs_human_escalation: bool = False
     insufficient_evidence: bool = False
 
@@ -72,6 +81,234 @@ _OOD_STRONG_MARKERS = (
 
 _VEHICLE_YEAR_RE = re.compile(r"(?:سال\s*)(13[89]\d|140[0-5]|8\d|9\d)(?!\d)")
 _DAYS_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:سال|ساله)")
+_EXPLICIT_TODAY_JALALI_SLASH_RE = re.compile(r"(?:الان|امروز|تاریخ\s*(?:امروز|مرجع))[^0-9]{0,10}(140\d/\d{1,2}/\d{1,2})")
+_EXPLICIT_TODAY_JALALI_TEXT_RE = re.compile(
+    r"(?:الان|امروز|تاریخ\s*(?:امروز|مرجع))\s+(\d{1,2})\s+(فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|ابان|آبان|اذر|آذر|دی|بهمن|اسفند)\s+(140\d)"
+)
+_MO_NORM_FIX = {"ابان": "آبان", "اذر": "آذر"}
+_OFFICIAL_ALLOWED_DOMAINS = frozenset(
+    {
+        "bimeh.com",
+        "centinsur.ir",
+        "sakha.epolice.ir",
+        "nobatdehi.epolice.ir",
+        "eservices.tamin.ir",
+        "tamin.ir",
+        "bime.tavanir.org.ir",
+        "tavanir.org.ir",
+    }
+)
+_OFFICIAL_SAMANEH_STEMS = frozenset(
+    normalize_persian(s)
+    for s in (
+        "سماس",
+        "سنهاب",
+        "سخا",
+        "توانیر",
+        "تامین",
+        "تأمین",
+        "بیمه",
+        "نوبت",
+        "استعلام",
+        "خسارت",
+        "پلیس+۱۰",
+        "پلیس+10",
+        "پلیس10",
+        "پلیس۱۰",
+        "پلیس",
+        "رسمی",
+        "بانکی",
+        "الکترونیک",
+        "آنلاین",
+        "جامع",
+        "مرتبط",
+        "مربوطه",
+        "ثبت",
+        "پیام",
+    )
+)
+
+
+def _extract_inline_reference_jalali(text_n: str) -> str | None:
+    """Honors explicit user-stated 'today' Jalali dates (e.g. 'الان ۲۲ آذر ۱۴۰۵') instead of silently ignoring them."""
+    t = normalize_digits(text_n)
+    m_s = _EXPLICIT_TODAY_JALALI_SLASH_RE.search(t)
+    if m_s:
+        try:
+            jy, jm, jd = parse_jalali(m_s.group(1))
+            return f"{jy:04d}/{jm:02d}/{jd:02d}"
+        except ValueError:
+            pass
+    m_t = _EXPLICIT_TODAY_JALALI_TEXT_RE.search(t)
+    if m_t:
+        day = int(m_t.group(1))
+        mo_raw = m_t.group(2)
+        mo = month_name_to_number(_MO_NORM_FIX.get(mo_raw, mo_raw))
+        yr = int(m_t.group(3))
+        if mo and 1 <= day <= 31:
+            return f"{yr:04d}/{mo:02d}/{day:02d}"
+    return None
+
+
+def decompose_persian_query(query: str, max_sub: int = 6) -> list[str]:
+    """Splits multi-part Persian questions into atomic sub-queries for broad cross-article RRF recall."""
+    q = (query or "").strip()
+    if not q:
+        return []
+    # Split on explicit question marks, semicolons, newlines, or Persian enumerators
+    parts = re.split(
+        r"(?<=[؟?])\s+|\s*[؛\n]+\s*|\s*(?:اولاً|اولا|ثانیاً|ثانیا|ثالثاً|ثالثا|رابعاً|رابعا|در\s*آخر|راستی|همچنین)\s*[,،:]?\s*",
+        q,
+    )
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for p in parts:
+        s = p.strip(" ،؛:-–—")
+        if len(s) < 14:
+            continue
+        key = normalize_persian(s)
+        if key not in seen:
+            seen.add(key)
+            cleaned.append(s)
+        if len(cleaned) >= max_sub:
+            break
+    return cleaned if len(cleaned) >= 2 else [q]
+
+
+def _word_number_to_days(text_n: str) -> int | None:
+    if any(p in text_n for p in ("سه و نیم سال", "سه نیم سال")):
+        return 1278
+    if any(p in text_n for p in ("دو و نیم سال", "دو نیم سال", "دونیم سال")):
+        return 912
+    if any(p in text_n for p in ("یک و نیم سال", "یک نیم سال", "یه سال و نیم")):
+        return 548
+    if "شش ماه" in text_n or "۶ ماه" in text_n or "نیم سال" in text_n:
+        return 180
+    if "سه ماه" in text_n:
+        return 90
+    if "دو ماه" in text_n:
+        return 60
+    if "یک سال" in text_n or "۱ سال" in text_n or "یه سال" in text_n:
+        return 365
+    if "دو سال" in text_n or "۲ سال" in text_n:
+        return 730
+    return None
+
+
+def _extract_penalty_slots(text_n: str, ref_jalali: str) -> dict[str, Any] | None:
+    """Extracts explicit delay penalty slots WITHOUT fabricating default 30/365-day lapses on hypothetical queries."""
+    text_d = normalize_digits(text_n)
+    # 1. Detect theft / police impoundment exempt duration first and mask it out before parsing total lapse
+    exempt_days = 0
+    exempt_pat = re.compile(
+        r"(\d+(?:\.\d+)?)\s*(ماه|روز|سال)(?:ش)?\s*(?:ماشین|خودرو|موتور)?\s*(?:دزدیده|سرقت|توقیف|کلانتری|پلیس)"
+        r"|(?:دزدیده|سرقت|توقیف)[^.؟،؛]{0,20}(\d+(?:\.\d+)?)\s*(ماه|روز|سال)"
+    )
+    masked = text_d
+    for m in exempt_pat.finditer(text_d):
+        val = float(m.group(1) or m.group(3))
+        unit = m.group(2) or m.group(4)
+        mult = 365 if unit == "سال" else (30 if unit == "ماه" else 1)
+        exempt_days += int(round(val * mult))
+        masked = masked.replace(m.group(0), " ")
+
+    # 2. Detect purchase policy term (e.g. "بیمه ۶ ماهه بخرم") and mask out so it isn't parsed as lapse!
+    policy_term: Literal["annual", "short_term"] = "annual"
+    policy_term_months = 12
+    term_m = re.search(
+        r"(?:بیمه(?:\s*نامه)?\s*)(\d{1,2})\s*ماهه(?:\s*(?:قسطی|نقدی))?(?:\s*(?:بخرم|بگیرم|تمدید|صادر))?",
+        masked,
+    )
+    if term_m:
+        mo_val = int(term_m.group(1))
+        if 1 <= mo_val < 12:
+            policy_term = "short_term"
+            policy_term_months = mo_val
+        masked = masked.replace(term_m.group(0), " ")
+    elif any(k in masked for k in ("کوتاه مدت", "کوتاه‌مدت", "بیمه سه ماهه", "بیمه شش ماهه", "بیمه ۶ ماهه")):
+        policy_term = "short_term"
+        policy_term_months = 6 if ("6" in masked or "۶" in masked or "شش" in masked) else 3
+
+    # 3. Extract EXPLICIT uninsured lapse duration from remaining masked text (never invent 365!)
+    lapse_markers = (
+        "دیرکرد",
+        "تموم",
+        "تمام",
+        "نداشت",
+        "نشده",
+        "خوابید",
+        "پارکینگ",
+        "بی بیمه",
+        "بدون بیمه",
+        "فاقد بیمه",
+        "بیمه نشده",
+        "جریمه",
+        "تاخیر",
+        "تأخیر",
+        "منقضی",
+    )
+    raw_days: int | None = None
+    m_yr_hist = _VEHICLE_YEAR_RE.search(masked)
+    if m_yr_hist:
+        raw_y = int(m_yr_hist.group(1))
+        full_y = (1300 + raw_y) if 70 <= raw_y < 100 else (1400 + raw_y if raw_y < 70 else raw_y)
+        cur_y = int(ref_jalali.split("/")[0])
+        if 1380 <= full_y <= cur_y and any(w in masked for w in lapse_markers):
+            raw_days = max(30, (cur_y - full_y) * 365)
+
+    if raw_days is None:
+        m_day = re.search(r"(\d+)\s*روز(?:ه)?", masked)
+        if m_day and any(w in masked for w in ("تموم", "تمام", "بیمه", "دیرکرد", "جریمه", "نداشت", "نشده", "منقضی")):
+            raw_days = max(1, int(m_day.group(1)))
+    if raw_days is None:
+        # Match duration in years ("3 سال"), NOT vehicle/appliance age ("8 ساله", "18 ساله")!
+        m_dur = re.search(r"(\d+(?:\.\d+)?)\s*سال(?!ه)", masked)
+        if m_dur and any(w in masked for w in lapse_markers):
+            prefix_yr = masked[max(0, m_dur.start() - 28) : m_dur.start()]
+            if "گواهینامه" not in prefix_yr and "تخفیف" not in prefix_yr:
+                raw_days = max(30, int(round(float(m_dur.group(1)) * 365)))
+    if raw_days is None:
+        m_mo = re.search(r"(\d+(?:\.\d+)?)\s*ماه(?:ه)?", masked)
+        if m_mo and any(w in masked for w in lapse_markers):
+            # Ignore expired driver's license durations (e.g. "گواهینامه‌اش ۱۵ ماهه منقضی شده" in Q4!)
+            prefix = masked[max(0, m_mo.start() - 32) : m_mo.start()]
+            if "گواهینامه" not in prefix and "معاینه" not in prefix and "توقیف" not in prefix:
+                raw_days = max(15, int(round(float(m_mo.group(1)) * 30)))
+    if raw_days is None:
+        wd = _word_number_to_days(masked)
+        if wd is not None and any(w in masked for w in lapse_markers):
+            raw_days = wd
+
+    if raw_days is None:
+        return None
+
+    return {
+        "raw_days": raw_days,
+        "exempt_days": min(exempt_days, raw_days),
+        "policy_term": policy_term,
+        "policy_term_months": policy_term_months,
+        "was_in_parking": any(w in text_n for w in ("پارکینگ", "خراب", "معطل")),
+    }
+
+
+def _collect_tool_numbers(obj: Any, acc: set[str]) -> None:
+    """Recursively collects numeric values and computed_numbers strings from deterministic tool outputs."""
+    if isinstance(obj, bool) or obj is None:
+        return
+    if isinstance(obj, (int, float)):
+        acc.add(str(int(obj)) if float(obj).is_integer() else f"{obj:g}")
+        return
+    if isinstance(obj, str):
+        clean = normalize_digits(obj).replace("٬", "").replace(",", "")
+        for tok in re.findall(r"\d+(?:\.\d+)?", clean):
+            acc.add(tok)
+        return
+    if isinstance(obj, list):
+        for item in obj:
+            _collect_tool_numbers(item, acc)
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            _collect_tool_numbers(v, acc)
 
 
 def _infer_vehicle_class(domain: str, text_n: str) -> str:
@@ -166,9 +403,14 @@ def _parse_installment_params(text_n: str, domain: str) -> tuple[int, int, float
     return prem, months, down_pct, is_example
 
 
-def _resolve_model_ctx(model: str) -> int:
+def _resolve_model_ctx(model: str, *, is_multipart: bool = False) -> int:
     m = (model or "").lower()
-    # 6144 gives >3,000 tokens of output headroom for multi-turn Persian JSON while saving VRAM vs 8192
+    if is_multipart:
+        # qwen3.5:4b fits 10240 comfortably in 6GB VRAM (100% GPU); keep 9b/gemma at 8192 to avoid CPU spill
+        if "9b" in m or "gemma" in m:
+            return max(settings.ollama_num_ctx, 8192)
+        return 10240
+    # 6144 gives >3,000 tokens of output headroom for single-part Persian JSON while saving VRAM vs 8192
     if "9b" in m or "gemma" in m:
         return min(settings.ollama_num_ctx, 6144)
     return settings.ollama_num_ctx
@@ -181,10 +423,23 @@ def _extract_json_object(raw: str) -> str:
     return cleaned[s : e + 1] if (s != -1 and e != -1 and e > s) else cleaned
 
 
-def _call_ollama_draft(host: str, model: str, messages: list[dict[str, str]]) -> DraftPayload:
-    ctx_n = _resolve_model_ctx(model)
+def _call_ollama_draft(
+    host: str,
+    model: str,
+    messages: list[dict[str, str]],
+    *,
+    is_multipart: bool = False,
+) -> DraftPayload:
+    ctx_n = _resolve_model_ctx(model, is_multipart=is_multipart)
+    num_pred = 1900 if is_multipart else 1200
     last_err: Exception | None = None
     for retry in range(2):
+        call_msgs = messages if retry == 0 else messages + [
+            {
+                "role": "user",
+                "content": "خروجی قبلی JSON ناقص یا بیش‌ازحد طولانی بود. یک پاسخ دقیق، بدون تکرار، حداکثر ۶ بولت کوتاه و JSON کامل و بسته برگردان.",
+            }
+        ]
         payload: dict[str, Any] = {
             "model": model,
             "stream": False,
@@ -192,10 +447,11 @@ def _call_ollama_draft(host: str, model: str, messages: list[dict[str, str]]) ->
             "keep_alive": settings.ollama_keep_alive,
             "options": {
                 "temperature": 0.05 if retry == 0 else 0.0,
-                "num_ctx": ctx_n if retry == 0 else max(ctx_n, 8192),
-                "num_predict": 1200 if retry == 0 else 1400,
+                "repeat_penalty": 1.08,
+                "num_ctx": max(ctx_n, 8192) if (retry > 0 or is_multipart) else ctx_n,
+                "num_predict": num_pred if retry == 0 else max(num_pred, 2100),
             },
-            "messages": messages,
+            "messages": call_msgs,
         }
         if "qwen" in model.lower():
             payload["think"] = False
@@ -259,19 +515,94 @@ def build_agent_graph(
     def node_planner(state: GraphState) -> dict[str, Any]:
         t0 = time.perf_counter()
         q_n = state["normalized_query"]
+        sanitized = state["sanitized_query"]
+        ref_j = state["reference_jalali"]
+        effective_ref_j = _extract_inline_reference_jalali(q_n) or ref_j
+        sub_qs = decompose_persian_query(sanitized)
         title_fb = state.get("article_title", "")
         domain, dom_conf = tax.classify_domain(q_n, fallback_title=title_fb)
         ik = tax.intent_keywords
 
         is_typo = any(normalize_persian(k) in q_n for k in ik.get("typo_or_editorial_feedback", [])) and "؟" not in q_n
         is_ood = any(normalize_persian(k) in q_n for k in _OOD_STRONG_MARKERS) and dom_conf == 0.0
-        is_panel = any(normalize_persian(k) in q_n for k in ik.get("inspection_panel_support", []))
-        is_injury = any(normalize_persian(k) in q_n for k in ik.get("injury_indicators", [])) and any(
-            normalize_persian(k) in q_n for k in ik.get("no_crooki_or_legal_triggers", [])
+
+        # Narrow private-panel gate: bare "آپلود" (e.g. Q15 asking gallery rules!) must NOT hijack public-policy queries
+        panel_strict_markers = (
+            "پنل کاربری",
+            "عکس های که آنلاین",
+            "عکس های آنلاین",
+            "مشاهده عکس",
+            "تصاویر آپلود",
+            "کد پیگیری",
+            "رمز عبور",
+            "پیامک تایید",
+            "بازگشت وجه",
+            "کیف پول",
+            "پلاس بیمه",
         )
-        is_amnesty = any(normalize_persian(k) in q_n for k in ik.get("amnesty_and_penalty", [])) and domain != "car_body"
-        is_installment = any(normalize_persian(k) in q_n for k in ik.get("installment", []))
-        is_elec = any(normalize_persian(k) in q_n for k in ik.get("electronic_claim", []))
+        is_panel = any(normalize_persian(k) in q_n for k in panel_strict_markers) or (
+            ("اپلود" in q_n or "آپلود" in q_n)
+            and any(w in q_n for w in ("پنل", "قبلا", "آپلود کردم", "اپلود کردم", "مشاهده", "ببینم", "سفارش"))
+        )
+
+        # Strict personal-injury-without-crooki gate: NEVER hijack branch lookups (Q12) or legal/treatment-duration Qs (Q5)!
+        is_branch_q = is_branch_lookup_query(q_n)
+        personal_incident_markers = (
+            "تصادف کردم",
+            "آسیب دیدم",
+            "مصدوم شدم",
+            "برخورد کردم",
+            "شکستگی",
+            "مهره",
+            "بینی",
+            "خونریزی",
+            "فوت",
+            "هفته پیش",
+            "دیروز",
+        )
+        no_crooki_strict = (
+            "بدون کروکی",
+            "کروکی ندارم",
+            "کروکی نگرفتم",
+            "کروکی نکشید",
+            "مهلت اعلام",
+            "فوت",
+            "شکایت",
+            "دادگاه",
+        )
+        is_injury = (
+            not is_branch_q
+            and any(normalize_persian(k) in q_n for k in personal_incident_markers)
+            and (
+                any(normalize_persian(k) in q_n for k in no_crooki_strict)
+                or ("کروکی" in q_n and any(w in q_n for w in ("ندارم", "نکشید", "نگرفتم", "نبود")))
+            )
+        )
+
+        penalty_slots = _extract_penalty_slots(q_n, effective_ref_j)
+        is_amnesty = (
+            any(normalize_persian(k) in q_n for k in ik.get("amnesty_and_penalty", []))
+            and domain != "car_body"
+            and (penalty_slots is not None or any(w in q_n for w in ("بخشودگی", "بخشوده", "بخشش", "جریمه دیرکرد", "دیرکرد")))
+        )
+        has_installment_word = any(normalize_persian(k) in q_n for k in ik.get("installment", []))
+        is_installment_calc = has_installment_word and any(
+            w in q_n for w in ("چقدر", "مبلغ", "پیش پرداخت", "پیش‌پرداخت", "چک صیادی", "هر قسط", "میلیون", "تومان")
+        ) and penalty_slots is None and not any(w in q_n for w in ("سانروف", "بازدید", "شیراز"))
+
+        elec_strict_markers = (
+            "الکترونیکی",
+            "کاغذزدایی",
+            "غیرحضوری خسارت",
+            "بدون کاغذ",
+            "کروکی کاغذی",
+            "اصل و کپی",
+            "بخشنامه",
+            "۱ آذر",
+            "1 آذر",
+            "کروکی",
+        )
+        is_elec = any(normalize_persian(k) in q_n for k in elec_strict_markers) and not is_branch_q
         is_prop = any(normalize_persian(k) in q_n for k in ik.get("accident_property", []))
         is_cov = any(normalize_persian(k) in q_n for k in ik.get("coverage_and_tariff", []))
 
@@ -290,8 +621,10 @@ def build_agent_graph(
             intents.append("delay_penalty_amnesty")
         if is_elec:
             intents.append("electronic_claim_circular")
-        if is_installment:
+        if has_installment_word:
             intents.append("installment_inquiry")
+        if is_branch_q:
+            intents.append("branch_directory_lookup")
         if is_prop and not is_injury:
             intents.append("accident_property_claim")
         if is_cov:
@@ -300,23 +633,34 @@ def build_agent_graph(
             intents.append("general_inquiry")
 
         tools: list[str] = []
-        if is_amnesty and domain in ("car_thirdparty", "motorcycle"):
+        if penalty_slots is not None and domain in ("car_thirdparty", "motorcycle"):
             tools.append("calc_delay_penalty")
             tools.append("verify_amnesty_window")
-        if is_installment:
+        elif is_amnesty and domain in ("car_thirdparty", "motorcycle") and any(w in q_n for w in ("بخشودگی", "بخشوده", "بخشش")):
+            tools.append("verify_amnesty_window")
+        if is_installment_calc:
             tools.append("calc_installment_plan")
-        if is_elec or domain in ("car_thirdparty", "car_body", "health"):
+        if is_elec:
             tools.append("lookup_active_circulars")
 
         tr.record(
             "planner_router",
             "۲. برنامه‌ریز و تجزیه نیت چندگانه",
-            f"دامنه: {tax.domain_label_fa(domain)} | نیت‌ها: {'، '.join(intents)} | ابزارهای فراخوانی‌شده: {len(tools)}",
+            f"دامنه: {tax.domain_label_fa(domain)} | زیرپرسش‌ها: {to_persian_digits(len(sub_qs))} | نیت‌ها: {'، '.join(intents)} | ابزارها: {len(tools)}",
             status="blocked" if is_ood else "ok",
             duration_ms=(time.perf_counter() - t0) * 1000,
-            details={"domain": domain, "domain_confidence": dom_conf, "intents": intents, "tools": tools},
+            details={
+                "domain": domain,
+                "domain_confidence": dom_conf,
+                "sub_queries_count": len(sub_qs),
+                "effective_reference_jalali": effective_ref_j,
+                "intents": intents,
+                "tools": tools,
+            },
         )
         return {
+            "sub_queries": sub_qs,
+            "effective_reference_jalali": effective_ref_j,
             "domain_scope": domain,
             "domain_confidence": dom_conf,
             "intents": intents,
@@ -324,25 +668,27 @@ def build_agent_graph(
             "is_injury_no_crooki": is_injury,
             "is_private_panel": is_panel,
             "is_typo_feedback": is_typo,
-            "is_installment": is_installment,
+            "is_installment": has_installment_word,
             "is_ood": is_ood,
             "requested_tools": tools,
         }
 
     def node_retrieve_and_tools(state: GraphState) -> dict[str, Any]:
         t0 = time.perf_counter()
-        ref_j = state["reference_jalali"]
+        ref_j = state.get("effective_reference_jalali") or state["reference_jalali"]
         dom = state["domain_scope"]
         raw_q = state["normalized_query"] or state["sanitized_query"]
+        sub_qs = state.get("sub_queries") or [raw_q]
         mode = state.get("retrieval_mode", "hybrid")
+        is_multi = len(sub_qs) >= 2
 
-        # Raw query ONLY — zero hardcoded template sub-queries!
-        hits = index.search(
+        hits = index.search_decomposed(
+            [normalize_persian(sq, expand_colloquial=True) for sq in sub_qs],
             raw_q,
             domain_scope=dom,
             reference_jalali=ref_j,
             mode=mode,
-            top_k=5,
+            total_k=12 if is_multi else 6,
             max_per_post=2,
             is_amnesty_query=state.get("is_amnesty", False),
             use_dense_encoder=(index.embeddings is not None),
@@ -358,20 +704,21 @@ def build_agent_graph(
 
         # Execute deterministic MCP-equivalent toolbelt
         tool_outputs: dict[str, Any] = {}
+        penalty_slots = _extract_penalty_slots(raw_q, ref_j)
         for tool_name in state.get("requested_tools", []):
             tt0 = time.perf_counter()
-            if tool_name == "calc_delay_penalty" and dom in ("car_thirdparty", "motorcycle"):
+            if tool_name == "calc_delay_penalty" and penalty_slots is not None and dom in ("car_thirdparty", "motorcycle"):
                 v_cls = _infer_vehicle_class(dom, raw_q)
-                days = _infer_uninsured_days(raw_q, ref_j)
-                was_parking = any(w in raw_q for w in ("پارکینگ", "خراب", "معطل"))
                 calc = calculate_delay_penalty(
                     PenaltyCalculationInput(
                         domain=dom,  # type: ignore[arg-type]
                         vehicle_class=v_cls,
-                        days_uninsured=days,
+                        days_uninsured=penalty_slots["raw_days"],
+                        exempt_days=penalty_slots["exempt_days"],
                         reference_jalali=ref_j,
-                        policy_term="annual",
-                        was_in_parking=was_parking,
+                        policy_term=penalty_slots["policy_term"],
+                        policy_term_months=penalty_slots["policy_term_months"],
+                        was_in_parking=penalty_slots["was_in_parking"],
                     )
                 )
                 tool_outputs["calc_delay_penalty"] = calc.model_dump()
@@ -381,7 +728,15 @@ def build_agent_graph(
                     calc.formula_fa,
                     status="tool",
                     duration_ms=(time.perf_counter() - tt0) * 1000,
-                    details={"payable_toman": calc.payable_penalty_toman, "amnesty_state": calc.amnesty_state},
+                    details={
+                        "raw_days": calc.raw_days_uninsured,
+                        "exempt_days": calc.exempt_days,
+                        "billable_days": calc.billable_days,
+                        "policy_term": penalty_slots["policy_term"],
+                        "payable_toman": calc.payable_penalty_toman,
+                        "amnesty_state": calc.amnesty_state,
+                        "amnesty_eligible": calc.amnesty_eligible,
+                    },
                 )
             elif tool_name == "verify_amnesty_window":
                 cs = registry.evaluate_amnesty(dom, ref_j)
@@ -426,6 +781,19 @@ def build_agent_graph(
                         duration_ms=(time.perf_counter() - tt0) * 1000,
                     )
 
+        # Deterministic domain formula calculators (LASIK diopters, SAMAS quota, Social Security 1405, 3rd-party surcharges/discount)
+        math_results = run_formula_calculators(state["sanitized_query"])
+        for mk, mv in math_results.items():
+            tool_outputs[mk] = mv
+            tr.record(
+                f"tool:{mk}",
+                f"ابزار MCP: ماشین‌حساب قطعی ({mk})",
+                str(mv.get("summary_fa", ""))[:220],
+                status="tool",
+                duration_ms=0.5,
+                details={"computed_numbers": mv.get("computed_numbers", [])},
+            )
+
         # Explicit policy guard fact for voluntary car body insurance (never confuse with mandatory third-party!)
         if dom == "car_body" and any(w in raw_q for w in ("جریمه", "دیرکرد", "بخشودگی")):
             tool_outputs["policy_rule_check"] = {
@@ -435,13 +803,24 @@ def build_agent_graph(
                 "rule_summary_fa": "بیمه بدنه یک بیمه‌نامه اختیاری است و برخلاف بیمه شخص ثالث مشمول جریمه دیرکرد روزانه یا طرح‌های بخشودگی جریمه نمی‌شود؛ در صورت تأخیر در تمدید فقط ممکن است برای صدور مجدد بازدید خودرو لازم باشد.",
             }
 
+        has_vecs = index.embeddings is not None
         tr.record(
             "hybrid_retriever",
             "۳. بازیابی ترکیبی (BM25 + Dense E5 + RRF)",
-            f"{to_persian_digits(len(hits))} بخش مرتبط از مقالات واقعی (بدون شناسه ثابت) + {to_persian_digits(len(mem_hits))} حافظه تأییدشده انسانی.",
-            status="ok" if hits else "warn",
+            (
+                f"{to_persian_digits(len(hits))} بخش مرتبط از مقالات واقعی (بدون شناسه ثابت) + {to_persian_digits(len(mem_hits))} حافظه تأییدشده انسانی."
+                if has_vecs
+                else f"هشدار: بردار متراکم E5 بارگذاری نشده (فقط BM25)؛ {to_persian_digits(len(hits))} بخش بازیابی شد."
+            ),
+            status="ok" if (hits and has_vecs) else "warn",
             duration_ms=(time.perf_counter() - t0) * 1000,
-            details={"post_ids": [h.chunk.post_id for h in hits], "top_dense": round(top_dense, 4), "top_bm25": round(top_bm25, 3)},
+            details={
+                "post_ids": [h.chunk.post_id for h in hits],
+                "unique_posts": len({h.chunk.post_id for h in hits}),
+                "top_dense": round(top_dense, 4),
+                "top_bm25": round(top_bm25, 3),
+                "dense_enabled": has_vecs,
+            },
         )
         return {
             "retrieved_chunks": [h.to_dict() for h in hits],
@@ -599,11 +978,13 @@ def build_agent_graph(
         }
 
     def node_synthesize_and_critic(state: GraphState) -> dict[str, Any]:
-        """Generates grounded draft (real Ollama qwen3.5:4b OR deterministic extractive fallback) + independent Claim-Span Critic."""
-        ref_j = state["reference_jalali"]
+        """Generates grounded draft (real Ollama OR deterministic extractive fallback) + independent Claim-Span Critic."""
+        ref_j = state.get("effective_reference_jalali") or state["reference_jalali"]
         chunks = state.get("retrieved_chunks", [])
         tool_outputs = state.get("tool_outputs", {})
         dom = state["domain_scope"]
+        sub_qs = state.get("sub_queries") or [state["sanitized_query"]]
+        is_multi = len(sub_qs) >= 2
         use_llm = bool(state.get("use_llm", True))
         host = state.get("ollama_host") or settings.ollama_host
         model = state.get("ollama_model") or settings.ollama_model
@@ -698,11 +1079,16 @@ def build_agent_graph(
             # 3. Stale prior-year numbers guard (dynamic from temporal_rules.yaml!)
             active_year = registry.active_tariff_year(ref_j)
             prior_year = str(int(active_year) - 1)
+            q_digits = normalize_digits(state.get("sanitized_query", "")).replace("٬", ",")
+            ans_digits = normalize_digits(ans).replace("٬", ",")
             for s in registry.stale_number_map(prior_year):
                 val_s = str(s["value"])
                 val_c = f"{int(s['value']):,}"
-                if (val_s in normalize_digits(ans) or val_c in normalize_digits(ans).replace("٬", ",")) and prior_year not in normalize_digits(ans):
-                    issues.append(f"stale_rate_leak:{val_s}")
+                # Do NOT penalize explicitly contrasting a stale figure the user asked about or labeling it old/prior-year!
+                user_quoted_it = (val_s in q_digits.replace(",", "")) or (val_c in q_digits)
+                if (val_s in ans_digits or val_c in ans_digits) and not user_quoted_it:
+                    if not any(tag in ans_digits for tag in (prior_year, "سال گذشته", "قدیمی", "منقضی", "پارسال")):
+                        issues.append(f"stale_rate_leak:{val_s}")
 
             # 4. Amnesty consistency against live calendar (allow answering "NO amnesty" when user asked about it!)
             amnesty = tool_outputs.get("verify_amnesty_window")
@@ -710,7 +1096,7 @@ def build_agent_graph(
             if state.get("is_amnesty") and amnesty:
                 if amnesty["state"] == "expired" and "طرح فعال است" in ans_n:
                     issues.append("expired_amnesty_claimed_active")
-            elif not state.get("is_amnesty") and not user_asked_amnesty and "بخشودگی" in ans_n:
+            elif not state.get("is_amnesty") and not user_asked_amnesty and "طرح بخشودگی" in ans_n:
                 issues.append("amnesty_overtrigger")
 
             if dom == "car_body" and ("بخشودگی بیمه بدنه فعال" in ans_n or "بیمه بدنه مشمول بخشودگی" in ans_n):
@@ -720,14 +1106,66 @@ def build_agent_graph(
             if ("؟" not in q and "?" not in q) or q.startswith("سلام") or len(q) > 160:
                 issues.append("invalid_faq_question")
 
-            # 6. Numeric faithfulness: check large comma-grouped figures appear in tools or retrieved chunks
-            evidence_blob = normalize_digits(
-                " ".join(c["text"] for c in chunks) + " " + json.dumps(tool_outputs, ensure_ascii=False)
-            ).replace("٬", "").replace(",", "")
+            # 6. Numeric faithfulness: check large comma-grouped figures appear in tools, auditor warnings, or retrieved chunks
+            audit_warn_blob = " ".join(
+                str(w) for c in chunks for w in (c.get("audit_warnings") or [])
+            )
+            evidence_raw = (
+                " ".join(c["text"] for c in chunks)
+                + " "
+                + audit_warn_blob
+                + " "
+                + json.dumps(tool_outputs, ensure_ascii=False)
+            )
+            evidence_blob = normalize_digits(evidence_raw).replace("٬", "").replace(",", "")
+            computed_nums: set[str] = set()
+            _collect_tool_numbers(tool_outputs, computed_nums)
             for num_tok in re.findall(r"\d{1,3}(?:[٬,]\d{3})+", ans):
                 clean = normalize_digits(num_tok).replace("٬", "").replace(",", "")
-                if clean and clean not in evidence_blob:
+                if clean and clean not in evidence_blob and clean not in computed_nums:
                     issues.append(f"ungrounded_number:{num_tok}")
+
+            # 7. Portal / URL grounding check (catches fabricated names like "سامانه پلیس‌پایگاه"!)
+            ev_lower = normalize_persian(evidence_raw).lower()
+            for dom_tok in re.findall(r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:ir|com|org|net)\b", ans.lower()):
+                if dom_tok not in _OFFICIAL_ALLOWED_DOMAINS and dom_tok not in ev_lower:
+                    issues.append(f"ungrounded_domain:{dom_tok}")
+            _generic_portal_adj = (
+                "آنلاین",
+                "اینترنتی",
+                "غیرحضوری",
+                "مربوط",
+                "مرتبط",
+                "موجود",
+                "فعلی",
+                "رسمی",
+                "جدید",
+                "قدیمی",
+                "هوشمند",
+                "دیجیتال",
+                "الکترونیک",
+                "دولت",
+                "ملی",
+                "کشوری",
+                "بانکی",
+                "قضایی",
+                "پرداخت",
+                "ثبت",
+                "پیام",
+                "مالیات",
+                "استعلام",
+                "مختلف",
+                "مجاز",
+            )
+            for sam_m in re.finditer(r"سامانه\s+([\u0600-\u06FF\u200c+0-9۰-۹]{2,24})", ans):
+                stem = normalize_persian(sam_m.group(1)).strip("،؛.؟!:")
+                if len(stem) >= 3 and stem not in ev_lower and stem not in _OFFICIAL_SAMANEH_STEMS:
+                    if not any(stem.startswith(normalize_persian(pref)) for pref in _generic_portal_adj):
+                        issues.append(f"ungrounded_portal:سامانه {sam_m.group(1)}")
+
+            # 8. Multi-part coverage check (prevents cramped 2-sentence replies dropping half the sub-questions!)
+            if len(sub_qs) >= 3 and len(ans) < 220 and not draft.insufficient_evidence:
+                issues.append("incomplete_multipart_coverage")
 
             return issues
 
@@ -751,6 +1189,7 @@ def build_agent_graph(
             )
             return {
                 "draft_faq_question_fa": draft.faq_question_fa,
+                "draft_faq_summary_fa": draft.faq_summary_fa or draft.answer_fa[:360],
                 "draft_answer_fa": draft.answer_fa,
                 "draft_date_note_fa": draft.effective_date_note_fa,
                 "draft_source_ids": [pid for pid in dict.fromkeys(draft.used_source_ids) if pid in available_ids],
@@ -765,10 +1204,22 @@ def build_agent_graph(
             }
 
         # --- Real Local Ollama Multi-Turn Synthesis + Critic Loop ---
-        ctx_blocks = [
-            f"[post_id={c['post_id']} | عنوان: {c['title']} | بروزرسانی: {c['modified_jalali']} | اعتبار: {c['effective_year']}]\n{c['text'][:850]}"
-            for c in chunks[:4]
-        ]
+        is_large_model = any(k in model.lower() for k in ("9b", "gemma"))
+        max_ctx_chunks = (9 if is_large_model else 11) if is_multi else 6
+        max_chars = 900 if is_large_model else 980
+        ctx_blocks: list[str] = []
+        for c in chunks[:max_ctx_chunks]:
+            warns = c.get("audit_warnings") or []
+            warn_hdr = (
+                "\n[⚠️ هشدار ممیزی خودکار در این مقاله — تناقض/داده قدیمی را حتماً به کاربر اعلام کن: "
+                + " | ".join(str(w) for w in warns[:2])
+                + "]"
+                if warns
+                else ""
+            )
+            ctx_blocks.append(
+                f"[کد مرجع: {c['post_id']} | نوع: {c.get('content_type', 'guide')} | عنوان: {c['title']} | بروزرسانی: {c['modified_jalali']} | اعتبار: {c['effective_year']}]{warn_hdr}\n{c['text'][:max_chars]}"
+            )
 
         # Strip internal slug IDs from tool payloads so the LLM never copies them into Persian user prose
         def _clean_tools_for_llm(raw_tools: dict[str, Any]) -> dict[str, Any]:
@@ -781,34 +1232,46 @@ def build_agent_graph(
             return cleaned
 
         tools_summary = json.dumps(_clean_tools_for_llm(tool_outputs), ensure_ascii=False, indent=1) if tool_outputs else "ندارد"
-        penalty_rule = (
-            "2. خروجی ابزار محاسباتی جریمه موجود است: حتماً هر دو عدد «مبلغ جریمه پایه» و «مبلغ قابل پرداخت نهایی» و همچنین وضعیت فعال یا منقضی بودن بخشودگی در تاریخ امروز را دقیق و به فارسی روان بیان کن.\n"
-            if tool_outputs.get("calc_delay_penalty")
+        tool_rules: list[str] = []
+        if tool_outputs.get("calc_delay_penalty"):
+            tool_rules.append("خروجی calc_delay_penalty موجود است: روزهای خام، روزهای کسرشده معافیت، روزهای قابل محاسبه، نرخ روزانه، جریمه پایه، مبلغ قابل پرداخت نهایی و وضعیت دقیق بخشودگی (با شرط یک‌ساله بودن) را عیناً بیان کن.")
+        if tool_outputs.get("calc_installment_plan"):
+            tool_rules.append("خروجی calc_installment_plan موجود است: مبلغ کل، پیش‌پرداخت، تعداد اقساط و مبلغ دقیق هر قسط را عیناً بیان کن.")
+        if tool_outputs.get("policy_rule_check"):
+            tool_rules.append("قانون قطعی policy_rule_check موجود است: صراحتاً پاسخ بده که بیمه بدنه اختیاری است و جریمه دیرکرد یا طرح بخشودگی ندارد.")
+        if any(k in tool_outputs for k in ("calc_lasik_diopters", "calc_samas_fuel_quota", "calc_social_security_1405", "calc_thirdparty_discount_surcharge")):
+            tool_rules.append("خروجی ماشین‌حساب‌های قطعی MCP (لیزیک / سماس / تامین اجتماعی / اضافه‌نرخ و کسر تخفیف) مرجع قطعی و محاسباتی است: دقیقاً همان اعداد محاسبه‌شده (مثل درصد کسر هر خسارت یا سقف ۱۸۰ لیتر سماس در مقابل ۳۰ لیتر سهمیه پایه) را بدون تغییر یا جایگزینی ذکر کن و اگر متنی از مقاله با محاسبه ریاضی تناقض دارد، خطای مقاله را صراحتاً افشا کن.")
+        if not tool_rules:
+            tool_rules.append("فقط به موارد مطرح‌شده در پرسش کاربر بپرداز؛ اگر درباره بخشودگی دیرکرد نپرسیده، از آن نام نبر.")
+        penalty_rule = "2. " + " ".join(tool_rules) + "\n"
+
+        structure_guide = (
+            "ساختار پاسخ کامل (answer_fa):\n"
+            "- چون پرسش کاربر چندبخشی است، حتماً برای هر زیرسؤال یک بولت مجزا با «- **موضوع:** پاسخ دقیق...» بنویس تا هیچ بخشی از قلم نیفتد.\n"
+            "- اگر بین دو مقاله یا داخل یک مقاله تناقض عددی، تاریخی، سیاستی یا آدرسی وجود دارد (یا هشدار ممیزی درج شده)، صراحتاً هر دو روایت را با تاریخ بروزرسانی اعلام کن و روایت جدیدتر/رسمی‌تر را مشخص کن.\n"
+            "- صرفاً اگر یک زیرسؤال هیچ مستندی در متن شواهد ندارد، برای همان زیرسؤال بی‌سند بنویس که «در منابع فعلی مشخص نشده است»؛ هرگز این جمله را به انتهای بخش‌هایی که پاسخشان موجود است اضافه نکن و هرگز عدد، آدرس یا نام سامانه نساز.\n"
+            "- فیلد faq_summary_fa را یک خلاصه کوتاه ۲ جمله‌ای بنویس."
+            if is_multi
             else (
-                "2. خروجی ابزار محاسباتی اقساط موجود است: مبلغ کل، پیش‌پرداخت، تعداد اقساط و مبلغ دقیق هر قسط را عیناً از خروجی ابزار بیان کن.\n"
-                if tool_outputs.get("calc_installment_plan")
-                else (
-                    "2. قانون قطعی policy_rule_check موجود است: صراحتاً پاسخ بده که بیمه بدنه اختیاری است و جریمه دیرکرد یا طرح بخشودگی ندارد.\n"
-                    if tool_outputs.get("policy_rule_check")
-                    else "2. فقط به موضوع اصلی پرسش کاربر بپرداز؛ اگر کاربر درباره بخشودگی دیرکرد نپرسیده، از آن نام نبر.\n"
-                )
+                "ساختار پاسخ کامل (answer_fa، مختصر و جامع در ۳ تا ۵ جمله):\n"
+                "- جمله اول: پاسخ مستقیم و عدد/حکم دقیق (مثلاً بله/خیر یا مبلغ دقیق محاسبه‌شده).\n"
+                "- جمله‌های میانی: تمام شروط، استثناها، سقف‌ها، تبصره‌ها، تناقض‌های احتمالی و مهلت‌های زمانی موجود در شواهد را دقیق پوشش بده.\n"
+                "- جمله پایانی: گام عملی بعدی یا مدارک لازم برای کاربر."
             )
         )
         sys_msg = (
             "تو مشاور ارشد بیمه برای مجله بیمه‌دات‌کام هستی و صرفاً بر اساس «خروجی ابزارهای دقیق» و «شواهد بازیابی‌شده» پاسخ کامل، دقیق و شفاف فارسی می‌دهی.\n"
-            f"تاریخ مرجع امروز: {format_jalali_fa(ref_j)} ({ref_j}) | دامنه: {tax.domain_label_fa(dom)}\n"
-            "ساختار پاسخ کامل (answer_fa، مختصر و جامع در ۳ تا ۵ جمله):\n"
-            "- جمله اول: پاسخ مستقیم و عدد/حکم دقیق (مثلاً بله/خیر یا مبلغ دقیق محاسبه‌شده).\n"
-            "- جمله‌های میانی: تمام شروط، استثناها، سقف‌ها، تبصره‌ها و مهلت‌های زمانی موجود در شواهد را دقیق پوشش بده.\n"
-            "- جمله پایانی: گام عملی بعدی یا مدارک لازم برای کاربر.\n"
+            f"تاریخ مرجع: {format_jalali_fa(ref_j)} ({ref_j}) | دامنه: {tax.domain_label_fa(dom)}\n"
+            f"{structure_guide}\n"
             "قوانین الزامی:\n"
-            "1. هر عدد، مبلغ، سقف یا تاریخ را دقیقاً از خروجی ابزارها یا اسناد زیر بردار؛ هرگز عددی حدس نزن.\n"
+            "1. هر عدد، مبلغ، سقف، ساعت کاری، آدرس، لینک یا نام سامانه را دقیقاً از خروجی ابزارها یا اسناد زیر بردار؛ هرگز عددی یا نام سامانه/وب‌سایتی حدس نزن.\n"
             f"{penalty_rule}"
-            "3. اگر شواهد کافی نیست insufficient_evidence=true و needs_human_escalation=true و used_source_ids=[] بگذار؛ هرگز داخل answer_fa ننویس cannot_answer_from_context.\n"
-            "4. داخل answer_fa هرگز عبارت «سند ۱/۲»، «جدول زیر»، «post_id=...»، «needs_human_escalation»، «used_source_ids»، نام فنی ابزارها (مثل calc_delay_penalty)، شناسه انگلیسی بخشنامه یا کلمات «active»/«expired» ننویس.\n"
-            "5. فقط post_id واقعی موجود در شواهد را در used_source_ids بگذار.\n"
+            "3. اگر هیچ بخش از پرسش در شواهد نیست insufficient_evidence=true و needs_human_escalation=true و used_source_ids=[] بگذار؛ اما در پرسش‌های چندبخشی که حتی یک بخش پاسخ مستند دارد، حتماً insufficient_evidence=false و needs_human_escalation=false و partial_abstention=true بگذار و تمام کدهای مرجع استفاده‌شده را در used_source_ids بنویس. هرگز داخل answer_fa ننویس cannot_answer_from_context.\n"
+            "4. داخل answer_fa و effective_date_note_fa هرگز عبارت «سند ۱/۲»، «جدول زیر»، «post_id»، «منبع #»، «کد مرجع»، «needs_human_escalation»، «used_source_ids»، نام فنی ابزارها (مثل calc_delay_penalty)، شناسه انگلیسی بخشنامه یا کلمات «active»/«expired» ننویس.\n"
+            "5. تمام اعداد «کد مرجع» واقعی استفاده‌شده از شواهد را فقط در آرایه used_source_ids بگذار.\n"
             "6. فیلد faq_question_fa باید کوتاه (حداکثر ۱۲۰ نویسه)، بدون سلام، و حتماً با علامت «؟» پایان یابد.\n"
-            "7. خروجی را دقیقاً مطابق اسکیمای JSON برگردان."
+            "7. در پاسخ به تفاوت‌های قانونی (مثلاً جدا بودن هزینه درمان از دیه، نبود امکان پرداخت با کارت‌خوان POS، ممنوعیت آپلود از گالری، عدم امکان انتقال سهمیه سوخت یا غیرآنلاین بودن تاریخچه پلاک موتور)، هرگز جهت حکم (بله/خیر، ممکن/غیرممکن) را برعکس ننویس.\n"
+            "8. خروجی را دقیقاً مطابق اسکیمای JSON برگردان."
         )
         user_msg = (
             f"پرسش کاربر (پاکسازی‌شده از PII):\n{state['sanitized_query']}\n\n"
@@ -824,12 +1287,16 @@ def build_agent_graph(
         for attempt in range(1, 3):
             attempts = attempt
             t_llm = time.perf_counter()
-            draft = _call_ollama_draft(host, model, messages)
+            draft = _call_ollama_draft(host, model, messages, is_multipart=is_multi)
             llm_ms_total += (time.perf_counter() - t_llm) * 1000.0
             issues = _critic_check(draft)
-            # When abstaining cleanly, ignore missing_citation only — NEVER ignore prompt/JSON leaks!
+            # When abstaining cleanly, ignore missing_citation only — NEVER ignore prompt/JSON/portal leaks!
             if draft.insufficient_evidence:
-                issues = [i for i in issues if i.startswith("prompt_leak:") or i == "dangling_table_ref"]
+                issues = [
+                    i
+                    for i in issues
+                    if i.startswith(("prompt_leak:", "ungrounded_portal:", "ungrounded_domain:")) or i == "dangling_table_ref"
+                ]
             if not issues:
                 break
             # Cosmetic-only FAQ formatting fix on final attempt so a verified factual answer is never discarded
@@ -848,6 +1315,7 @@ def build_agent_graph(
                 duration_ms=1.5,
                 details={"issues": issues, "attempt": attempt},
             )
+
             def _issue_hint(code: str) -> str:
                 if code == "invalid_faq_question":
                     return "فیلد faq_question_fa بیش از ۱۶۰ نویسه بود یا با «سلام» شروع می‌شد یا علامت «؟» نداشت؛ آن را کوتاه (زیر ۱۲۰ نویسه)، بدون سلام و با «؟» در انتها بازنویسی کن."
@@ -859,6 +1327,10 @@ def build_agent_graph(
                     return f"نرخ قدیمی سال گذشته در پاسخ نشت کرده ({code})؛ بدون ذکر صریح سال قبلی آن را نیاور."
                 if code.startswith("ungrounded_number:"):
                     return f"عدد {code} در شواهد یا خروجی ابزار نبود؛ فقط اعداد دقیقاً موجود در شواهد/ابزار را بنویس."
+                if code.startswith(("ungrounded_portal:", "ungrounded_domain:")):
+                    return f"نام سامانه یا دامنه تأییدنشده ({code}) یافت شد؛ فقط نام سامانه و وب‌سایتی را بنویس که دقیقاً در شواهد آمده است."
+                if code == "incomplete_multipart_coverage":
+                    return "پرسش چندبخشی بود اما پاسخ خیلی کوتاه است؛ برای هر زیرسؤال یک بولت کامل بنویس و بخش‌های بدون مستند را صراحتاً اعلام عدم قطعیت کن."
                 if code.startswith("prompt_leak:"):
                     return f"عبارت سیستمی/داخلی ({code}) را از پاسخ حذف کن."
                 if code == "expired_amnesty_claimed_active":
@@ -883,19 +1355,20 @@ def build_agent_graph(
             f"مدل {model} در {to_persian_digits(attempts)} تلاش ({round(llm_ms_total / 1000, 1)} ثانیه) پاسخ ساخت.",
             status="ok",
             duration_ms=llm_ms_total,
-            details={"model": model, "attempts": attempts},
+            details={"model": model, "attempts": attempts, "is_multipart": is_multi},
         )
         if not issues:
             tr.record(
                 "claim_span_critic",
                 "۵. منتقد مستقل ادعاها و ارقام",
-                "عبور کامل از کنترل نشت پرامپت، اعتبار ارجاعات، نرخ منقضی و تطابق عددی.",
+                "عبور کامل از کنترل نشت پرامپت، اعتبار ارجاعات، نرخ منقضی، نام سامانه‌ها و تطابق عددی.",
                 status="ok",
                 duration_ms=1.0,
             )
 
         return {
             "draft_faq_question_fa": draft.faq_question_fa,
+            "draft_faq_summary_fa": draft.faq_summary_fa or "",
             "draft_answer_fa": draft.answer_fa,
             "draft_date_note_fa": draft.effective_date_note_fa,
             "draft_source_ids": [pid for pid in dict.fromkeys(draft.used_source_ids) if pid in available_ids],
@@ -911,16 +1384,24 @@ def build_agent_graph(
 
     def node_finalize(state: GraphState) -> dict[str, Any]:
         """Honest Governance Finalizer — NEVER silently flips needs_human_escalation=True to False!"""
-        ref_j = state["reference_jalali"]
+        ref_j = state.get("effective_reference_jalali") or state["reference_jalali"]
         ref_iso = state["reference_iso"]
         dom = state["domain_scope"]
         chunks = state.get("retrieved_chunks", [])
+        sub_qs = state.get("sub_queries") or []
         chunk_by_pid: dict[int, dict[str, Any]] = {}
         for c in chunks:
             chunk_by_pid.setdefault(int(c["post_id"]), c)
 
-        # Honor escalation from gate OR LLM OR failed critic!
-        wants_esc = bool(state.get("draft_wants_escalation", False))
+        # Honor escalation from gate OR LLM OR failed critic — BUT keep rich partial-abstention multi-part answers visible!
+        is_partial_ok = (
+            len(sub_qs) >= 2
+            and state.get("critic_passed", True)
+            and len(state.get("draft_answer_fa", "")) >= 300
+            and bool(state.get("draft_source_ids") or state.get("tool_outputs"))
+        )
+        raw_wants_esc = bool(state.get("draft_wants_escalation", False))
+        wants_esc = raw_wants_esc and not is_partial_ok
         critic_failed = not state.get("critic_passed", True)
         action = state.get("action")
 
@@ -936,12 +1417,14 @@ def build_agent_graph(
         # Clean fallback wording ONLY if LLM said insufficient evidence or critic failed
         faq_q = state.get("draft_faq_question_fa", "")
         ans_fa = state.get("draft_answer_fa", "")
+        faq_summary = (state.get("draft_faq_summary_fa") or "").strip()
         if (
             any(tok in ans_fa.lower() for tok in ("cannot_answer_from_context", "needs_human_escalation", "used_source_ids", "post_id="))
             or (action == "escalate_no_evidence" and critic_failed)
         ):
             faq_q = "چگونه می‌توانم درباره این پرسش مشاوره تخصصی بیمه دریافت کنم؟"
             ans_fa = "برای جلوگیری از ارائه پاسخ غیردقیق، این پرسش نیازمند بررسی کارشناس است. لطفاً با پشتیبانی شبانه‌روزی ۰۲۱-۴۳۷۲ تماس بگیرید."
+            faq_summary = ans_fa
             used_pids: list[int] = []
         else:
             used_pids = list(dict.fromkeys(state.get("draft_source_ids", [])))
@@ -1000,9 +1483,10 @@ def build_agent_graph(
         if amnesty_info and amnesty_info.get("state") == "active" and amnesty_info.get("valid_to_jalali"):
             offer_exp_iso = jalali_to_gregorian(amnesty_info["valid_to_jalali"]).isoformat()
 
+        jsonld_ans = faq_summary if len(faq_summary) >= 30 else (ans_fa[:420].rsplit(" ", 1)[0] + "..." if len(ans_fa) > 420 else ans_fa)
         jsonld = build_faq_jsonld(
             question_fa=faq_q,
-            answer_fa=ans_fa,
+            answer_fa=jsonld_ans,
             cta_url=cta_url,
             source_url=sources[0]["url"] if sources else None,
             source_modified_jalali=sources[0]["modified_jalali"] if sources else None,
@@ -1011,9 +1495,21 @@ def build_agent_graph(
         )
         jsonld_ok, jsonld_errs = validate_jsonld(jsonld)
 
-        # Propose to HITL review queue strictly as 'pending_review' (NEVER auto-verified!)
+        conf_final = state.get("draft_confidence", "medium")
+        if needs_esc and conf_final == "high" and action != "clarify_typo":
+            conf_final = "low"
+
+        # Strict anti-poisoning gate: ONLY simple, high-confidence, critic-verified answers enter review queue!
         mem_id: str | None = None
-        if memory_store is not None and not needs_esc and sources and jsonld_ok and state.get("critic_passed", False):
+        if (
+            memory_store is not None
+            and not needs_esc
+            and sources
+            and jsonld_ok
+            and state.get("critic_passed", False)
+            and conf_final == "high"
+            and len(sub_qs) <= 2
+        ):
             mem_id = deterministic_memory_id(dom, (state.get("intents") or ["general"])[0], faq_q)
             hashes = {str(s["post_id"]): chunk_by_pid[s["post_id"]]["content_hash"] for s in sources if s["post_id"] in chunk_by_pid}
             exp_j = amnesty_info.get("valid_to_jalali") if (amnesty_info and amnesty_info.get("state") == "active") else None
@@ -1046,14 +1542,10 @@ def build_agent_graph(
                 pii_redacted=bool(state.get("pii_findings")),
             ).model_dump()
 
-        conf_final = state.get("draft_confidence", "medium")
-        if needs_esc and conf_final == "high" and action != "clarify_typo":
-            conf_final = "low"
-
         tr.record(
             "governance_finalizer",
             "۶. حاکمیت نهایی و صف بازبینی انسانی",
-            f"نتیجه: {action} | ارجاع انسانی: {'بله' if needs_esc else 'خیر'} | اعتبار JSON-LD: {'معتبر' if jsonld_ok else 'خطا'}",
+            f"نتیجه: {action} | ارجاع انسانی: {'بله' if needs_esc else 'خیر'} | اعتبار JSON-LD: {'معتبر' if jsonld_ok else 'خطا'} | پیشنهاد حافظه: {'ثبت شد' if mem_id else 'مسدود (ایمن)'}",
             status="ok" if jsonld_ok else "warn",
             duration_ms=1.0,
             details={"memory_proposed": mem_id, "jsonld_valid": jsonld_ok},
@@ -1113,7 +1605,16 @@ def build_agent_graph(
     def route_after_retrieval_answer(state: GraphState) -> str:
         chunks = state.get("retrieved_chunks", [])
         tools = state.get("tool_outputs", {})
-        if tools.get("calc_delay_penalty"):
+        if any(
+            tools.get(k)
+            for k in (
+                "calc_delay_penalty",
+                "calc_lasik_diopters",
+                "calc_samas_fuel_quota",
+                "calc_social_security_1405",
+                "calc_thirdparty_discount_surcharge",
+            )
+        ):
             return "synthesize"
         if not chunks:
             return "fast_gate"

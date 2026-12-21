@@ -308,7 +308,7 @@ def test_langgraph_workflow_never_leaks_and_honors_escalation(tmp_path: Path):
 
     # 2. Injury without crooki escalated with structured packet (zero duplicate sources!)
     hurt = run_agent_query(
-        "تصادف کردم بینی و مهره گردنم شکست و کروکی ندارم دیه میدن؟",
+        "هفته پیش تصادف کردم بینی و مهره گردنم شکست و کروکی چیزی ندارم دیه میدن؟",
         index=idx,
         reference_iso="2026-12-20",
         use_llm=False,
@@ -339,16 +339,196 @@ def test_langgraph_workflow_never_leaks_and_honors_escalation(tmp_path: Path):
     assert calc_after["tool_outputs"]["calc_delay_penalty"]["amnesty_state"] == "expired"
     assert calc_after["tool_outputs"]["calc_delay_penalty"]["payable_penalty_toman"] == 6275 * 365
 
-    # 5. Colloquial duration + real installment parser regression checks
-    from bimeh_ai.graph.workflow import _infer_uninsured_days, _parse_installment_params
+    # 5. Penalty slot extractor (theft exemption + short-term + zero hallucination default) + installment parser
+    from bimeh_ai.graph.workflow import (
+        _extract_inline_reference_jalali,
+        _extract_penalty_slots,
+        _parse_installment_params,
+        decompose_persian_query,
+    )
 
-    assert _infer_uninsured_days("دو و نیم سال بیمه نداشته", "1405/09/29") == 912
-    assert _infer_uninsured_days("۶ ماه تاخیر", "1405/09/29") == 180
+    s_half = _extract_penalty_slots("دو و نیم سال بیمه نداشته", "1405/09/29")
+    assert s_half is not None and s_half["raw_days"] == 912
+    s_six = _extract_penalty_slots("۶ ماه تاخیر بیمه داشته", "1405/09/29")
+    assert s_six is not None and s_six["raw_days"] == 180
+    # Q1 regression: 400 days - 90 days stolen = 310 net, short-term 6 months -> amnesty_eligible False
+    s_q1 = _extract_penalty_slots(
+        "ماشین پراید من حدود 400 روزه بیمه اش تموم شده و از این مدت، 3 ماهش ماشین دزدیده شده بود؛ اگه بخوام امروز بیمه 6 ماهه قسطی بخرم",
+        "1405/09/22",
+    )
+    assert s_q1 is not None
+    assert s_q1["raw_days"] == 400
+    assert s_q1["exempt_days"] == 90
+    assert s_q1["policy_term"] == "short_term"
+    assert s_q1["policy_term_months"] == 6
+    q1_calc = calculate_delay_penalty(
+        PenaltyCalculationInput(
+            domain="car_thirdparty",
+            vehicle_class="pride_4_cyl",
+            days_uninsured=s_q1["raw_days"],
+            exempt_days=s_q1["exempt_days"],
+            reference_jalali="1405/09/22",
+            policy_term=s_q1["policy_term"],
+            policy_term_months=s_q1["policy_term_months"],
+        )
+    )
+    assert q1_calc.billable_days == 310
+    assert q1_calc.amnesty_eligible is False
+    assert q1_calc.payable_penalty_toman == 310 * 24595
+    # Q15 regression: hypothetical "تمدید نکنم" must NEVER invent a 30/365-day lapse!
+    assert _extract_penalty_slots("اگه بیمه شخص ثالثم رو تمدید نکنم آیا کارت سوخت باطل میشه؟", "1405/09/30") is None
+    # Q4 regression: vehicle age ("۸ ساله") + expired driver's license ("۱۵ ماهه منقضی") must NEVER trigger delay penalty!
+    assert _extract_penalty_slots("راننده مقصر که مست بوده و گواهینامه اش هم 15 ماهه منقضی شده، زده به خودروی سواری 8 ساله", "1405/09/30") is None
+    assert _extract_inline_reference_jalali("الان ۲۲ آذر ۱۴۰۵ هست") == "1405/09/22"
+    assert len(decompose_persian_query("اولاً سهمیه سماس چقدره؟ ثانیاً کارت سوخت باطل میشه؟ ثالثاً مالیات موتور چقدره؟")) == 3
+
     prem, mo, dp, is_ex = _parse_installment_params(
         "با قیمت 6 میلیون تومان اقساط 6 ماهه و 20 درصد پیش پرداخت با چک صیادی",
         "car_thirdparty",
     )
     assert (prem, mo, dp, is_ex) == (6_000_000, 6, 20.0, False)
+
+
+def test_insurance_math_calculators_and_branch_routing(tmp_path: Path):
+    from bimeh_ai.tools.insurance_math import (
+        calc_lasik_diopters,
+        calc_samas_fuel_quota,
+        calc_social_security_monthly_1405,
+        calc_thirdparty_surcharges_and_discount,
+        safe_eval_math,
+    )
+
+    assert safe_eval_math("min((4000 / 100) * 5.25, 180)") == 180.0
+    lasik = calc_lasik_diopters("عمل لیزیک (چشم راست: نزدیک‌بینی ۲.۲۵ و آستیگمات ۱.۵؛ چشم چپ: نزدیک‌بینی ۲ و آستیگمات ۱)")
+    assert lasik is not None
+    assert lasik["eyes"]["right"]["effective_diopter"] == 3.0
+    assert lasik["eyes"]["right"]["qualifies_ge_3"] is True
+    assert lasik["eyes"]["left"]["effective_diopter"] == 2.5
+    assert lasik["eyes"]["left"]["qualifies_ge_3"] is False
+
+    samas = calc_samas_fuel_quota("ماشین دوگانه‌سوز دارم و ۴۰۰۰ کیلومتر پیمایش سماس داشتم")
+    assert samas is not None and samas["raw_liters"] == 210.0 and samas["final_liters"] == 180
+
+    ss = calc_social_security_monthly_1405("مشاغل آزاد نرخ ۱۴ درصد با دفترچه درمان ۳ نفر در ماه‌های ۳۱ روزه چقدر باید واریز کنم؟")
+    assert ss is not None and ss["base_toman"] == 2_405_162 and ss["healthcare_total_toman"] == 707_400 and ss["total_toman"] == 3_112_562
+
+    tp = calc_thirdparty_surcharges_and_discount(
+        "سمند ۱۸ ساله تاکسی درون‌شهری با ۱۰ سال تخفیف عدم خسارت؛ کوتاه‌مدت ۶ ماهه و ۳ ماهه؛ ۲ بار خسارت مالی و ۱ بار خسارت جانی"
+    )
+    assert tp is not None
+    assert tp["base_rate_1405_toman"] == 10_513_200
+    assert tp["taxi_surcharge_pct"] == 10 and tp["age_surcharge_pct"] == 6
+    assert tp["discount_erosion"]["remaining_discount_pct"] == 0
+    assert tp["short_term_months_sum"] == 9 and tp["earns_new_discount_year"] is False
+
+    # Branch directory isolation: excluded on regular policy Q, unlocked on city/branch Q
+    idx = HybridIndex(index_dir=tmp_path / "br_idx")
+    idx.build(
+        [
+            {
+                "id": 2001,
+                "title": "مراکز پرداخت خسارت بیمه ایران اصفهان",
+                "url": "https://bimeh.com/mag/claim-iran-isfahan/",
+                "domain_scope": "car_thirdparty",
+                "content_type": "branch_directory",
+                "effective_year": "1405",
+                "modified_jalali": "1405/09/10",
+                "content_hash": "b1",
+                "markdown": "مراکز پرداخت خسارت بیمه ایران اصفهان شامل ۳ شعبه است.",
+                "content": "مراکز پرداخت خسارت بیمه ایران اصفهان شامل ۳ شعبه است.",
+            },
+            {
+                "id": 2002,
+                "title": "شرایط خسارت بیمه شخص ثالث ۱۴۰۵",
+                "url": "https://bimeh.com/mag/thirdparty-guide/",
+                "domain_scope": "car_thirdparty",
+                "content_type": "regulatory_guide",
+                "effective_year": "1405",
+                "modified_jalali": "1405/09/10",
+                "content_hash": "b2",
+                "markdown": "پرداخت خسارت مالی بدون کروکی تا ۷۰ میلیون تومان.",
+                "content": "پرداخت خسارت مالی بدون کروکی تا ۷۰ میلیون تومان.",
+            },
+        ],
+        compute_dense=False,
+        save=False,
+    )
+    normal_hits = idx.search("سقف خسارت مالی بدون کروکی چقدر است؟", mode="bm25", top_k=5)
+    assert all(h.chunk.post_id != 2001 for h in normal_hits)
+    branch_hits = idx.search("شعبه خسارت بیمه ایران اصفهان کجاست؟", mode="bm25", top_k=5)
+    assert any(h.chunk.post_id == 2001 for h in branch_hits)
+
+    # Q12 hijack regression: branch lookup mentioning "جرحی" + "با کروکی" MUST NOT escalate as personal injury!
+    q12 = run_agent_query(
+        "پنج‌شنبه ساعت ۱۳ برای خسارت جرحی در کرج آیا شعبه فردیس کرج پرونده با کروکی قبول می‌کنه؟",
+        index=idx,
+        reference_iso="2026-12-21",
+        use_llm=False,
+    )
+    assert q12["action"] != "escalate_sensitive"
+
+    # Anti-memory-poisoning: medium-confidence or multi-part answers MUST NOT enter memory review queue!
+    mem_store = QAMemoryStore(db_path=tmp_path / "anti_poison.sqlite")
+    mp = run_agent_query(
+        "اولاً سقف خسارت مالی چقدره؟ ثانیاً آیا شعبه اصفهان خسارت پرداخت می‌کنه؟ ثالثاً کدوم شعبه بهتره؟",
+        index=idx,
+        memory_store=mem_store,
+        reference_iso="2026-12-21",
+        use_llm=False,
+    )
+    assert mp["memory_proposed_id"] is None
+
+
+def test_critic_blocks_fabricated_portal_and_allows_generic_adjective(tmp_path: Path, monkeypatch):
+    from bimeh_ai.graph import workflow as wf
+
+    idx = HybridIndex(index_dir=tmp_path / "crit_idx")
+    idx.build(
+        [
+            {
+                "id": 3001,
+                "title": "راهنمای تعویض پلاک",
+                "url": "https://bimeh.com/mag/plate-guide/",
+                "domain_scope": "car_thirdparty",
+                "content_type": "service_guide",
+                "effective_year": "1405",
+                "modified_jalali": "1405/09/01",
+                "content_hash": "c1",
+                "markdown": "نوبت تعویض پلاک خودرو از سامانه سخا انجام می‌شود.",
+                "content": "نوبت تعویض پلاک خودرو از سامانه سخا انجام می‌شود.",
+            }
+        ],
+        compute_dense=False,
+        save=False,
+    )
+
+    def _fake_bad_portal(*_args, **_kwargs):
+        return wf.DraftPayload(
+            faq_question_fa="از کدام سایت نوبت تعویض پلاک بگیریم؟",
+            answer_fa="از سامانه پلیس‌پایگاه استفاده کنید.",
+            effective_date_note_fa="1405/09/30",
+            used_source_ids=[3001],
+            confidence="medium",
+        )
+
+    monkeypatch.setattr(wf, "_call_ollama_draft", _fake_bad_portal)
+    bad_resp = wf.run_agent_query("سایت تعویض پلاک چیه؟", index=idx, reference_iso="2026-12-21", use_llm=True)
+    assert bad_resp["critic_passed"] is False
+    assert any(i.startswith("ungrounded_portal:") for i in bad_resp["critic_issues"])
+
+    def _fake_generic_adj(*_args, **_kwargs):
+        return wf.DraftPayload(
+            faq_question_fa="نوبت تعویض پلاک چگونه انجام می‌شود؟",
+            answer_fa="بر اساس سامانه موجود و سامانه سخا نوبت‌دهی انجام می‌شود.",
+            effective_date_note_fa="1405/09/30",
+            used_source_ids=[3001],
+            confidence="medium",
+        )
+
+    monkeypatch.setattr(wf, "_call_ollama_draft", _fake_generic_adj)
+    ok_resp = wf.run_agent_query("سایت تعویض پلاک چیه؟", index=idx, reference_iso="2026-12-21", use_llm=True)
+    assert ok_resp["critic_passed"] is True
+    assert ok_resp["memory_proposed_id"] is None  # medium confidence must NOT enter memory queue!
 
 
 def test_taxonomy_and_amount_normalization():

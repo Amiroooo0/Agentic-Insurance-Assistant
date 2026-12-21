@@ -315,6 +315,47 @@ export interface StudioBundle {
       }
     >;
   };
+  test_md_stress?: {
+    embed_model: string;
+    methodology_note: string;
+    baseline_test_md: {
+      model: string;
+      total_cases: number;
+      passed: number;
+      safe_escalations: number;
+      avg_top_dense: number;
+      memory_poison_count: number;
+      critic_false_pass_rate: string;
+      avg_latency_s: number;
+    };
+    models: Record<
+      string,
+      {
+        total_cases: number;
+        passed: number;
+        avg_score: number;
+        avg_recall: number;
+        avg_top_dense: number;
+        avg_latency_s: number;
+        memory_poison_count: number;
+        hijacked_count: number;
+        critic_pass_count: number;
+        cases: Array<{
+          id: string;
+          title: string;
+          score: number;
+          passed: boolean;
+          fact_hits: string;
+          target_recall: number;
+          top_dense: number;
+          latency_s: number;
+          action: string;
+          critic_passed: boolean;
+          memory_proposed_id: string | null;
+        }>;
+      }
+    >;
+  };
   inbox_runs: InboxRun[];
   time_machine: {
     queries: Array<{ id: string; label_fa: string; query: string }>;

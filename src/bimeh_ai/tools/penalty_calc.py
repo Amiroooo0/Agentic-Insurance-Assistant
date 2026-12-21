@@ -18,9 +18,11 @@ class PenaltyCalculationInput(BaseModel):
         description="car: less_than_4_cyl|pride_4_cyl|other_4_cyl|more_than_4_cyl | moto: moped|single_cyl|multi_cyl|three_wheel_sidecar",
     )
     days_uninsured: int | None = Field(default=None, ge=0, le=10000)
+    exempt_days: int = Field(default=0, ge=0, le=10000)
     last_expiry_jalali: str | None = None
     reference_jalali: str
     policy_term: Literal["annual", "short_term"] = "annual"
+    policy_term_months: int = Field(default=12, ge=1, le=12)
     was_in_parking: bool = False
 
 
@@ -31,6 +33,8 @@ class PenaltyCalculationResult(BaseModel):
     tariff_year: str
     daily_rate_toman: int
     raw_days_uninsured: int
+    exempt_days: int = 0
+    net_days_after_exemption: int = 0
     billable_days: int
     cap_applied: bool
     base_penalty_toman: int
@@ -65,11 +69,14 @@ def calculate_delay_penalty(inp: PenaltyCalculationInput) -> PenaltyCalculationR
     else:
         raw_days = int(inp.days_uninsured or 0)
 
-    billable_days = min(raw_days, max_days)
-    cap_applied = raw_days > max_days
+    exempt_days = min(max(0, int(inp.exempt_days or 0)), raw_days)
+    net_days = max(0, raw_days - exempt_days)
+    billable_days = min(net_days, max_days)
+    cap_applied = net_days > max_days
     daily_rate = int(cls_meta["daily_toman"])
     base_penalty = daily_rate * billable_days
 
+    effective_short_term = (inp.policy_term == "short_term") or (inp.policy_term_months < 12)
     amnesty = registry.evaluate_amnesty(inp.domain, inp.reference_jalali)
     if amnesty is None:
         amnesty_state = "none"
@@ -79,7 +86,7 @@ def calculate_delay_penalty(inp: PenaltyCalculationInput) -> PenaltyCalculationR
     else:
         amnesty_state = amnesty.state
         days_rem = amnesty.days_remaining
-        term_ok = (inp.policy_term == "annual") or (not amnesty.requires_annual_policy)
+        term_ok = (not effective_short_term) or (not amnesty.requires_annual_policy)
         amnesty_eligible = (amnesty.state == "active") and term_ok and base_penalty > 0
         discount = int(round(base_penalty * amnesty.discount_percent / 100.0)) if amnesty_eligible else 0
 
@@ -102,6 +109,7 @@ def calculate_delay_penalty(inp: PenaltyCalculationInput) -> PenaltyCalculationR
         if inp.was_in_parking
         else "جریمه دیرکرد از نخستین روز پس از پایان اعتبار بیمه‌نامه قبلی محاسبه می‌شود."
     )
+    ncd_note = "تأخیر در تمدید بیمه شخص ثالث هرگز باعث سوختن یا از بین رفتن تخفیف عدم خسارت قبلی نمی‌شود."
 
     cap_txt = (
         f" (سقف قانونی {to_persian_digits(max_days)} روز اعمال شد؛ روزهای مازاد بخشیده/محاسبه نمی‌شوند)"
@@ -113,10 +121,11 @@ def calculate_delay_penalty(inp: PenaltyCalculationInput) -> PenaltyCalculationR
             f"با فعال بودن طرح بخشودگی آذر ۱۴۰۵ ({to_persian_digits(days_rem)} روز مانده تا پایان مهلت ۱۴۰۵/۰۹/۳۰)، "
             f"در صورت خرید بیمه‌نامه یک‌ساله مبلغ {format_toman_fa(discount)} جریمه به‌صورت کامل (۱۰۰٪) بخشیده شده و مبلغ قابل پرداخت جریمه صفر تومان است."
         )
-    elif amnesty_state == "active" and not amnesty_eligible and inp.policy_term == "short_term":
+    elif amnesty_state == "active" and not amnesty_eligible and effective_short_term:
         amnesty_line = (
-            "طرح بخشودگی فعال است، اما صرفاً مشمول خرید بیمه‌نامه یک‌ساله می‌شود؛ برای بیمه‌نامه کوتاه‌مدت جریمه "
-            f"{format_toman_fa(payable)} باید پرداخت شود."
+            f"طرح بخشودگی در تاریخ {inp.reference_jalali} فعال است، اما صرفاً مشمول خرید بیمه‌نامه یک‌ساله (نقد یا اقساط) می‌شود؛ "
+            f"برای بیمه‌نامه کوتاه‌مدت ({to_persian_digits(inp.policy_term_months)} ماهه) بخشودگی اعمال نمی‌شود و جریمه قابل پرداخت "
+            f"{format_toman_fa(payable)} است."
         )
     elif amnesty_state == "expired":
         amnesty_line = (
@@ -130,10 +139,15 @@ def calculate_delay_penalty(inp: PenaltyCalculationInput) -> PenaltyCalculationR
     else:
         amnesty_line = f"جریمه دیرکرد قابل پرداخت برابر با {format_toman_fa(payable)} است."
 
+    exempt_txt = (
+        f" پس از کسر {to_persian_digits(exempt_days)} روز معافیت قانونی (سرقت/توقیف با گواهی رسمی) = {to_persian_digits(net_days)} روز خالص"
+        if exempt_days > 0
+        else ""
+    )
     summary_fa = (
-        f"برای {cls_meta['label_fa']} با {to_persian_digits(raw_days)} روز دیرکرد{cap_txt}، "
+        f"برای {cls_meta['label_fa']} با {to_persian_digits(raw_days)} روز دیرکرد{exempt_txt}{cap_txt}، "
         f"نرخ روزانه سال {to_persian_digits(year)} برابر با {format_toman_fa(daily_rate)} "
-        f"و جریمه پایه برابر با {format_toman_fa(base_penalty)} است. {amnesty_line} {parking_note}"
+        f"و جریمه پایه برابر با {format_toman_fa(base_penalty)} است. {amnesty_line} {ncd_note} {parking_note}"
     )
 
     return PenaltyCalculationResult(
@@ -143,6 +157,8 @@ def calculate_delay_penalty(inp: PenaltyCalculationInput) -> PenaltyCalculationR
         tariff_year=year,
         daily_rate_toman=daily_rate,
         raw_days_uninsured=raw_days,
+        exempt_days=exempt_days,
+        net_days_after_exemption=net_days,
         billable_days=billable_days,
         cap_applied=cap_applied,
         base_penalty_toman=base_penalty,
@@ -154,5 +170,9 @@ def calculate_delay_penalty(inp: PenaltyCalculationInput) -> PenaltyCalculationR
         parking_exemption_note_fa=parking_note,
         summary_fa=summary_fa,
         all_class_estimates=all_estimates,
-        formula_fa=f"min({to_persian_digits(raw_days)}, {to_persian_digits(max_days)}) × {format_toman_fa(daily_rate)} = {format_toman_fa(base_penalty)}",
+        formula_fa=(
+            f"min(max(0, {to_persian_digits(raw_days)} - {to_persian_digits(exempt_days)}), {to_persian_digits(max_days)}) × {format_toman_fa(daily_rate)} = {format_toman_fa(base_penalty)}"
+            if exempt_days > 0
+            else f"min({to_persian_digits(raw_days)}, {to_persian_digits(max_days)}) × {format_toman_fa(daily_rate)} = {format_toman_fa(base_penalty)}"
+        ),
     )
