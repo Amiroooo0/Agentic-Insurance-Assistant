@@ -279,6 +279,32 @@ export interface StudioBundle {
       }
     >;
   };
+  comprehensive_bench?: {
+    total_cases: number;
+    models: Record<
+      string,
+      {
+        evaluated: number;
+        avg_score: number;
+        pass_90_count: number;
+        critic_pass_rate: number;
+        jsonld_valid_count: number;
+        action_ok_rate: number;
+        domain_ok_rate: number;
+        tool_ok_rate: number;
+        leak_free_rate: number;
+        avg_anchor_rate: number;
+        avg_answer_chars: number;
+        llm_calls: number;
+        fast_path_calls: number;
+        llm_avg_latency_sec: number;
+        llm_p50_latency_sec: number;
+        llm_p95_latency_sec: number;
+        fast_path_avg_ms: number;
+        category_avg_scores: Record<string, number>;
+      }
+    >;
+  };
   inbox_runs: InboxRun[];
   time_machine: {
     queries: Array<{ id: string; label_fa: string; query: string }>;

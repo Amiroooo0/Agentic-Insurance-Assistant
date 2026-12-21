@@ -339,6 +339,17 @@ def test_langgraph_workflow_never_leaks_and_honors_escalation(tmp_path: Path):
     assert calc_after["tool_outputs"]["calc_delay_penalty"]["amnesty_state"] == "expired"
     assert calc_after["tool_outputs"]["calc_delay_penalty"]["payable_penalty_toman"] == 6275 * 365
 
+    # 5. Colloquial duration + real installment parser regression checks
+    from bimeh_ai.graph.workflow import _infer_uninsured_days, _parse_installment_params
+
+    assert _infer_uninsured_days("دو و نیم سال بیمه نداشته", "1405/09/29") == 912
+    assert _infer_uninsured_days("۶ ماه تاخیر", "1405/09/29") == 180
+    prem, mo, dp, is_ex = _parse_installment_params(
+        "با قیمت 6 میلیون تومان اقساط 6 ماهه و 20 درصد پیش پرداخت با چک صیادی",
+        "car_thirdparty",
+    )
+    assert (prem, mo, dp, is_ex) == (6_000_000, 6, 20.0, False)
+
 
 def test_taxonomy_and_amount_normalization():
     tax = load_taxonomy()

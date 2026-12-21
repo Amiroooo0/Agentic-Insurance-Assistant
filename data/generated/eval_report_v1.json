@@ -6,9 +6,9 @@
     "evaluated_queries": 59,
     "modes": {
       "bm25": {
-        "recall_at_1": 0.424,
-        "recall_at_5": 0.746,
-        "mrr_at_5": 0.559,
+        "recall_at_1": 0.458,
+        "recall_at_5": 0.78,
+        "mrr_at_5": 0.587,
         "queries": 59
       }
     }

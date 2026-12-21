@@ -72,6 +72,43 @@ class RetrievedChunk:
         }
 
 
+_QUERY_SYNONYMS: dict[str, list[str]] = {
+    "خویش فرما": ["مشاغل آزاد", "بیمه اختیاری"],
+    "مشاغل آزاد": ["خویش فرما", "بیمه اختیاری"],
+    "لیزیک": ["عمل چشم", "لازک", "رفع عیوب انکساری"],
+    "لازک": ["عمل چشم", "لیزیک"],
+    "دیرکرد": ["جریمه", "بخشودگی"],
+    "بخشودگی": ["بخشش جریمه", "دیرکرد"],
+    "شنگن": ["مسافرتی", "سفر خارجی"],
+    "الکترونیکی": ["کاغذزدایی", "غیرحضوری"],
+    "کروکی": ["گزارش پلیس", "تصادف"],
+    "اقساط": ["قسط", "چک صیادی"],
+    "اقساطی": ["قسط", "چک صیادی"],
+    "سرقت درجا": ["سرقت قطعات", "پوشش اضافی بدنه"],
+    "بیکاری": ["بیمه بیکاری", "بازنشستگی"],
+}
+
+
+def _expand_bm25_tokens(raw_query: str) -> list[str]:
+    base = tokenize_persian(raw_query)
+    if not base:
+        return []
+    q_norm = " ".join(base)
+    extra: list[str] = []
+    for phrase, syns in _QUERY_SYNONYMS.items():
+        if all(tok in q_norm for tok in tokenize_persian(phrase)):
+            for syn in syns:
+                extra.extend(tokenize_persian(syn))
+    return base + extra
+
+
+def _weighted_doc_tokens(title: str, body: str) -> list[str]:
+    t_toks = tokenize_persian(title)
+    b_toks = tokenize_persian(body)
+    # 2x title weighting boosts topical precision without hardcoding post IDs
+    return t_toks + t_toks + b_toks
+
+
 def build_chunks_from_articles(articles: list[dict[str, Any]]) -> list[ChunkRecord]:
     chunks: list[ChunkRecord] = []
     for art in articles:
@@ -83,7 +120,7 @@ def build_chunks_from_articles(articles: list[dict[str, Any]]) -> list[ChunkReco
             norm_b = normalize_digits(body)
             has_stale = any(y in norm_b for y in ("1402", "1403", "1404"))
             has_table = "|" in body and "---" in body
-            tokens = tokenize_persian(f"{art.get('title', '')} {body}")
+            tokens = _weighted_doc_tokens(str(art.get("title", "")), body)
             chunks.append(
                 ChunkRecord(
                     chunk_id=f"{art['id']}:{idx}",
@@ -197,7 +234,7 @@ class HybridIndex:
             return False
         raw = json.loads(chunks_file.read_text(encoding="utf-8"))
         self.chunks = [
-            ChunkRecord(**r, tokens=tokenize_persian(f"{r['title']} {r['text']}")) for r in raw
+            ChunkRecord(**r, tokens=_weighted_doc_tokens(r["title"], r["text"])) for r in raw
         ]
         self.bm25 = BM25Okapi([c.tokens if c.tokens else ["بیمه"] for c in self.chunks])
         emb_file = self.index_dir / "embeddings.npy"
@@ -284,22 +321,26 @@ class HybridIndex:
 
         bm25_scores = np.zeros(n, dtype=np.float32)
         if mode in ("bm25", "hybrid"):
-            q_toks = tokenize_persian(raw_query)
+            q_toks = _expand_bm25_tokens(raw_query)
             if q_toks:
                 bm25_scores = np.asarray(self.bm25.get_scores(q_toks), dtype=np.float32)
 
         dense_scores = np.zeros(n, dtype=np.float32)
-        if mode in ("dense", "hybrid") and self.embeddings is not None and use_dense_encoder:
+        has_dense = mode in ("dense", "hybrid") and self.embeddings is not None and use_dense_encoder
+        if has_dense:
             embedder = self._get_embedder()
             qv = embedder.encode(f"query: {raw_query}", normalize_embeddings=True)
             qv = np.asarray(qv, dtype=np.float32)
             dense_scores = self.embeddings @ qv
 
-        # Rank eligible indices for RRF
+        # Rank eligible indices for RRF (skip dummy dense ranks when embeddings are absent!)
         bm25_ranked = sorted(eligible, key=lambda idx: float(bm25_scores[idx]), reverse=True)
-        dense_ranked = sorted(eligible, key=lambda idx: float(dense_scores[idx]), reverse=True)
         bm25_rank_pos = {idx: r for r, idx in enumerate(bm25_ranked, start=1)}
-        dense_rank_pos = {idx: r for r, idx in enumerate(dense_ranked, start=1)}
+        use_dense_rrf = has_dense and bool(dense_scores.any())
+        dense_rank_pos: dict[int, int] = {}
+        if use_dense_rrf:
+            dense_ranked = sorted(eligible, key=lambda idx: float(dense_scores[idx]), reverse=True)
+            dense_rank_pos = {idx: r for r, idx in enumerate(dense_ranked, start=1)}
 
         candidates: list[RetrievedChunk] = []
         active_year = reference_jalali.split("/")[0]
@@ -307,15 +348,19 @@ class HybridIndex:
             c = self.chunks[idx]
             ds = float(dense_scores[idx])
             bs = float(bm25_scores[idx])
+            if not use_dense_rrf and mode in ("bm25", "hybrid") and n > 5 and bs <= 0.0:
+                continue
             if mode == "dense":
-                rrf = 1.0 / (rrf_k + dense_rank_pos[idx])
+                rrf = 1.0 / (rrf_k + dense_rank_pos[idx]) if use_dense_rrf else 0.0
                 base = ds
             elif mode == "bm25":
                 rrf = 1.0 / (rrf_k + bm25_rank_pos[idx])
                 base = bs
             else:
-                rrf = (1.0 / (rrf_k + dense_rank_pos[idx])) + (1.0 / (rrf_k + bm25_rank_pos[idx]))
-                base = ds if (self.embeddings is not None and use_dense_encoder) else bs
+                rrf = (1.0 / (rrf_k + bm25_rank_pos[idx])) + (
+                    (1.0 / (rrf_k + dense_rank_pos[idx])) if use_dense_rrf else 0.0
+                )
+                base = ds if use_dense_rrf else bs
 
             adj = 0.0
             expired = is_jalali_expired(c.expires_jalali, reference_jalali)

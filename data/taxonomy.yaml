@@ -68,7 +68,7 @@ domains:
   health:
     label_fa: "درمان تکمیلی"
     default_cta_key: "health"
-    excludes: ["motorcycle", "car_body", "fire", "travel"]
+    excludes: ["motorcycle", "car_body", "fire", "travel", "car_thirdparty", "social_security"]
     keywords:
       - "درمان تکمیلی"
       - "بیمه تکمیلی"
@@ -115,7 +115,7 @@ domains:
   fire:
     label_fa: "آتش‌سوزی و حوادث"
     default_cta_key: "fire"
-    excludes: ["motorcycle", "health", "travel"]
+    excludes: ["motorcycle", "health", "travel", "car_thirdparty", "social_security"]
     keywords:
       - "آتش سوزی"
       - "آتش‌سوزی"
@@ -126,7 +126,7 @@ domains:
   travel:
     label_fa: "بیمه مسافرتی"
     default_cta_key: "travel"
-    excludes: ["motorcycle", "car_body", "fire"]
+    excludes: ["motorcycle", "car_body", "fire", "car_thirdparty", "social_security"]
     keywords:
       - "بیمه مسافرتی"
       - "مسافرتی"
