@@ -1,0 +1,377 @@
+[
+  {
+    "case_id": "CASE_01_CLEAN",
+    "description": "Clean two-sided smart card application; front/back and declared policy form match.",
+    "front_image": "data/sodour_yar_cards/CASE_01_CLEAN_front.jpg",
+    "back_image": "data/sodour_yar_cards/CASE_01_CLEAN_back.jpg",
+    "ground_truth_card": {
+      "plate": {
+        "two_digits": "12",
+        "letter": "ب",
+        "three_digits": "345",
+        "iran_code": "66"
+      },
+      "vin": "NAAP03EE4HJ505980",
+      "vehicle_type": "سواری-هاچ بک",
+      "system": "پژو",
+      "tip": "206TU3",
+      "model_year": 1401,
+      "capacity": "جمعا ۵ نفر",
+      "fuel": "بنزین",
+      "color": "سفید روغنی",
+      "engine_number": "165A0135456",
+      "chassis_number": "NAAP03EE4HJ505980",
+      "cabin_number": "-",
+      "serial_number": "61069180246",
+      "owner_name": "علیرضا صادقی اصفهانی",
+      "national_id": "0012345678",
+      "father_name": "محمد"
+    },
+    "declared_form": {
+      "declared_plate": {
+        "two_digits": "12",
+        "letter": "ب",
+        "three_digits": "345",
+        "iran_code": "66"
+      },
+      "declared_usage": "شخصی",
+      "declared_model_year": 1401,
+      "declared_vehicle_type": "سواری",
+      "declared_discount_years": 3,
+      "declared_discount_percent": 15,
+      "has_previous_policy_transfer": false
+    },
+    "expected_verdict": "PASS",
+    "expected_error_codes": []
+  },
+  {
+    "case_id": "CASE_02_TAXI_USAGE",
+    "description": "Taxi card (yellow plate with letter ت on front) declared as personal.",
+    "front_image": "data/sodour_yar_cards/CASE_02_TAXI_USAGE_front.jpg",
+    "back_image": "data/sodour_yar_cards/CASE_02_TAXI_USAGE_back.jpg",
+    "ground_truth_card": {
+      "plate": {
+        "two_digits": "44",
+        "letter": "ت",
+        "three_digits": "210",
+        "iran_code": "11"
+      },
+      "vin": "NAZ91123456789034",
+      "vehicle_type": "سواری",
+      "system": "ایران خودرو",
+      "tip": "SAMAND SOREN",
+      "model_year": 1400,
+      "capacity": "جمعا ۵ نفر",
+      "fuel": "دوگانه سوز",
+      "color": "زرد",
+      "engine_number": "14800112233",
+      "chassis_number": "NAZ91123456789034",
+      "cabin_number": "-",
+      "serial_number": "61069180247",
+      "owner_name": "مهدی رضایی",
+      "national_id": "0023456789",
+      "father_name": "حسین"
+    },
+    "declared_form": {
+      "declared_plate": {
+        "two_digits": "44",
+        "letter": "ت",
+        "three_digits": "210",
+        "iran_code": "11"
+      },
+      "declared_usage": "شخصی",
+      "declared_model_year": 1400,
+      "declared_vehicle_type": "سواری",
+      "declared_discount_years": 2,
+      "declared_discount_percent": 10,
+      "has_previous_policy_transfer": false
+    },
+    "expected_verdict": "REJECT",
+    "expected_error_codes": [
+      "ERR_PLATE_USAGE_CONFLICT"
+    ]
+  },
+  {
+    "case_id": "CASE_03_HIDDEN_PUBLIC",
+    "description": "Public plate letter ع on front contradicts personal declaration (no usage field exists on real cards).",
+    "front_image": "data/sodour_yar_cards/CASE_03_HIDDEN_PUBLIC_front.jpg",
+    "back_image": "data/sodour_yar_cards/CASE_03_HIDDEN_PUBLIC_back.jpg",
+    "ground_truth_card": {
+      "plate": {
+        "two_digits": "22",
+        "letter": "ع",
+        "three_digits": "555",
+        "iran_code": "77"
+      },
+      "vin": "NAZ77123456789056",
+      "vehicle_type": "سواری",
+      "system": "پژو",
+      "tip": "405GLX",
+      "model_year": 1399,
+      "capacity": "جمعا ۵ نفر",
+      "fuel": "بنزین",
+      "color": "نقره‌ای",
+      "engine_number": "11900445566",
+      "chassis_number": "NAZ77123456789056",
+      "cabin_number": "-",
+      "serial_number": "61069180248",
+      "owner_name": "سعید کریمی",
+      "national_id": "0034567891",
+      "father_name": "اکبر"
+    },
+    "declared_form": {
+      "declared_plate": {
+        "two_digits": "22",
+        "letter": "ع",
+        "three_digits": "555",
+        "iran_code": "77"
+      },
+      "declared_usage": "شخصی",
+      "declared_model_year": 1399,
+      "declared_vehicle_type": "سواری",
+      "declared_discount_years": 4,
+      "declared_discount_percent": 20,
+      "has_previous_policy_transfer": false
+    },
+    "expected_verdict": "REJECT",
+    "expected_error_codes": [
+      "ERR_PLATE_USAGE_CONFLICT"
+    ]
+  },
+  {
+    "case_id": "CASE_04_IMPOSSIBLE_DISCOUNT",
+    "description": "Model year 1404 vehicle claiming 6 discount years (30%) without policy transfer.",
+    "front_image": "data/sodour_yar_cards/CASE_04_IMPOSSIBLE_DISCOUNT_front.jpg",
+    "back_image": "data/sodour_yar_cards/CASE_04_IMPOSSIBLE_DISCOUNT_back.jpg",
+    "ground_truth_card": {
+      "plate": {
+        "two_digits": "31",
+        "letter": "ب",
+        "three_digits": "712",
+        "iran_code": "10"
+      },
+      "vin": "NAZ44123456789078",
+      "vehicle_type": "سواری-هاچ بک",
+      "system": "پژو",
+      "tip": "207AT",
+      "model_year": 1404,
+      "capacity": "جمعا ۵ نفر",
+      "fuel": "بنزین",
+      "color": "مشکی",
+      "engine_number": "19404112200",
+      "chassis_number": "NAZ44123456789078",
+      "cabin_number": "-",
+      "serial_number": "61069180249",
+      "owner_name": "امیرحسین مرادی",
+      "national_id": "0045678912",
+      "father_name": "رضا"
+    },
+    "declared_form": {
+      "declared_plate": {
+        "two_digits": "31",
+        "letter": "ب",
+        "three_digits": "712",
+        "iran_code": "10"
+      },
+      "declared_usage": "شخصی",
+      "declared_model_year": 1404,
+      "declared_vehicle_type": "سواری",
+      "declared_discount_years": 6,
+      "declared_discount_percent": 30,
+      "has_previous_policy_transfer": false
+    },
+    "expected_verdict": "REJECT",
+    "expected_error_codes": [
+      "ERR_DISCOUNT_EXCEEDS_AGE"
+    ]
+  },
+  {
+    "case_id": "CASE_05_TRANSFER_HITL",
+    "description": "Model year 1404 vehicle claiming 7 discount years with previous policy transfer flagged (HITL).",
+    "front_image": "data/sodour_yar_cards/CASE_05_TRANSFER_HITL_front.jpg",
+    "back_image": "data/sodour_yar_cards/CASE_05_TRANSFER_HITL_back.jpg",
+    "ground_truth_card": {
+      "plate": {
+        "two_digits": "51",
+        "letter": "ب",
+        "three_digits": "812",
+        "iran_code": "20"
+      },
+      "vin": "NAZ55123456789090",
+      "vehicle_type": "سواری",
+      "system": "ایران خودرو",
+      "tip": "DENA PLUS",
+      "model_year": 1404,
+      "capacity": "جمعا ۵ نفر",
+      "fuel": "بنزین",
+      "color": "تیتانیوم",
+      "engine_number": "18404998877",
+      "chassis_number": "NAZ55123456789090",
+      "cabin_number": "-",
+      "serial_number": "61069180250",
+      "owner_name": "مریم حسینی",
+      "national_id": "0056789123",
+      "father_name": "حسن"
+    },
+    "declared_form": {
+      "declared_plate": {
+        "two_digits": "51",
+        "letter": "ب",
+        "three_digits": "812",
+        "iran_code": "20"
+      },
+      "declared_usage": "شخصی",
+      "declared_model_year": 1404,
+      "declared_vehicle_type": "سواری",
+      "declared_discount_years": 7,
+      "declared_discount_percent": 35,
+      "has_previous_policy_transfer": true
+    },
+    "expected_verdict": "FLAG_FOR_REVIEW",
+    "expected_error_codes": [
+      "ERR_DISCOUNT_TRANSFER_VERIFY"
+    ]
+  },
+  {
+    "case_id": "CASE_06_PLATE_AND_CLASS",
+    "description": "Pickup truck on back card declared as sedan with mismatched license plate on front card.",
+    "front_image": "data/sodour_yar_cards/CASE_06_PLATE_AND_CLASS_front.jpg",
+    "back_image": "data/sodour_yar_cards/CASE_06_PLATE_AND_CLASS_back.jpg",
+    "ground_truth_card": {
+      "plate": {
+        "two_digits": "12",
+        "letter": "ج",
+        "three_digits": "345",
+        "iran_code": "66"
+      },
+      "vin": "NAS66123456789011",
+      "vehicle_type": "وانت",
+      "system": "زامیاد",
+      "tip": "Z24",
+      "model_year": 1398,
+      "capacity": "۲ نفر و بار",
+      "fuel": "دوگانه سوز",
+      "color": "آبی",
+      "engine_number": "13980776655",
+      "chassis_number": "NAS66123456789011",
+      "cabin_number": "-",
+      "serial_number": "61069180251",
+      "owner_name": "عباس جعفری",
+      "national_id": "0067891234",
+      "father_name": "قاسم"
+    },
+    "declared_form": {
+      "declared_plate": {
+        "two_digits": "98",
+        "letter": "ب",
+        "three_digits": "765",
+        "iran_code": "11"
+      },
+      "declared_usage": "باری",
+      "declared_model_year": 1398,
+      "declared_vehicle_type": "سواری",
+      "declared_discount_years": 3,
+      "declared_discount_percent": 15,
+      "has_previous_policy_transfer": false
+    },
+    "expected_verdict": "REJECT",
+    "expected_error_codes": [
+      "ERR_PLATE_MISMATCH",
+      "ERR_VEHICLE_CLASS_CONFLICT"
+    ]
+  },
+  {
+    "case_id": "CASE_07_BLURRY_CARD",
+    "description": "Heavily blurred and overexposed front/back cards; must trigger unreadable readability gate.",
+    "front_image": "data/sodour_yar_cards/CASE_07_BLURRY_CARD_front.jpg",
+    "back_image": "data/sodour_yar_cards/CASE_07_BLURRY_CARD_back.jpg",
+    "ground_truth_card": {
+      "plate": {
+        "two_digits": "63",
+        "letter": "س",
+        "three_digits": "901",
+        "iran_code": "33"
+      },
+      "vin": "NAS33123456789022",
+      "vehicle_type": "سواری-هاچ بک",
+      "system": "سایپا",
+      "tip": "QUICK-R",
+      "model_year": 1402,
+      "capacity": "جمعا ۵ نفر",
+      "fuel": "بنزین",
+      "color": "سفید",
+      "engine_number": "14020332211",
+      "chassis_number": "NAS33123456789022",
+      "cabin_number": "-",
+      "serial_number": "61069180252",
+      "owner_name": "حمید محمدی",
+      "national_id": "0078912345",
+      "father_name": "احمد"
+    },
+    "declared_form": {
+      "declared_plate": {
+        "two_digits": "63",
+        "letter": "س",
+        "three_digits": "901",
+        "iran_code": "33"
+      },
+      "declared_usage": "شخصی",
+      "declared_model_year": 1402,
+      "declared_vehicle_type": "سواری",
+      "declared_discount_years": 2,
+      "declared_discount_percent": 10,
+      "has_previous_policy_transfer": false
+    },
+    "expected_verdict": "FLAG_FOR_REVIEW",
+    "expected_error_codes": [
+      "UNREADABLE_IMAGE"
+    ]
+  },
+  {
+    "case_id": "CASE_08_VIN_CHASSIS_MISMATCH",
+    "description": "Front card VIN does not match back card chassis number; possible mismatched or tampered card images.",
+    "front_image": "data/sodour_yar_cards/CASE_08_VIN_CHASSIS_MISMATCH_front.jpg",
+    "back_image": "data/sodour_yar_cards/CASE_08_VIN_CHASSIS_MISMATCH_back.jpg",
+    "ground_truth_card": {
+      "plate": {
+        "two_digits": "75",
+        "letter": "ج",
+        "three_digits": "894",
+        "iran_code": "77"
+      },
+      "vin": "NAAP03EE4HJ505980",
+      "vehicle_type": "سواری-هاچ بک",
+      "system": "پژو",
+      "tip": "206TU3",
+      "model_year": 1396,
+      "capacity": "جمعا ۵ نفر",
+      "fuel": "بنزین",
+      "color": "سفید روغنی",
+      "engine_number": "165A0135456",
+      "chassis_number": "NAS99999999999999",
+      "cabin_number": "-",
+      "serial_number": "61069180253",
+      "owner_name": "علیرضا صادقی اصفهانی",
+      "national_id": "0012345678",
+      "father_name": "محمد"
+    },
+    "declared_form": {
+      "declared_plate": {
+        "two_digits": "75",
+        "letter": "ج",
+        "three_digits": "894",
+        "iran_code": "77"
+      },
+      "declared_usage": "شخصی",
+      "declared_model_year": 1396,
+      "declared_vehicle_type": "سواری",
+      "declared_discount_years": 5,
+      "declared_discount_percent": 25,
+      "has_previous_policy_transfer": false
+    },
+    "expected_verdict": "REJECT",
+    "expected_error_codes": [
+      "ERR_VIN_CHASSIS_MISMATCH"
+    ]
+  }
+]

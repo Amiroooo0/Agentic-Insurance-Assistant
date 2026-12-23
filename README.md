@@ -1,75 +1,94 @@
-# Agentic Insurance Assistant (Bimeh.com PoC)
+# Sovereign Agentic Ops, GEO Studio & Sodor-Yar v2 (`v1.1.0`)
 
-A sovereign, local-first **Multi-Agent Temporal RAG + SEO/GEO** proof of concept built exclusively from publicly available `bimeh.com/mag` articles and user comments. Zero external LLM APIs are required at inference time.
+A sovereign, local-first **Multi-Agent Insurance Operations, Temporal RAG, Autonomous Fact-Graph GEO Auditor, MCP Sidecar, and Sodor-Yar Pre-Issuance Vehicle Card Auditor** built exclusively from public `bimeh.com/mag` content and **100% synthetic** documents.
 
-## What's New in `v0.2.0` (Multi-Agent Engine)
-To eliminate hallucinations and over-escalation on compact local models (`4B–12B`), the monolithic `v0.1.0` pipeline was refactored into a 4-layer **Multi-Agent + Deterministic Guardrails** architecture under `agents/`:
+> **Interactive GitHub Pages App:** Built to `docs/` using React + Vite + TypeScript with **bundled `Vazirmatn` font** (zero CDN dependency). Works **live in the browser** via client-side PII redaction, BM25 corpus search, deterministic Toman calculators, live draft auditing, two-sided synthetic card generation, and the exact 9-rule Sodor-Yar validator — and connects directly to this laptop's GPU (**Ollama + FastAPI Sidecar**) for live **`qwen3.5-9b`** article Q&A and **`gemma4:12b-it-qat`** two-sided vehicle card OCR/audit.
 
-1. **Layer 1 — Query Router (`agents/router_agent.py`):** Classifies `domain_scope` (`motorcycle`, `car_thirdparty`, `car_body`, `health`, `general`), detects intent, expands sub-queries, and computes hard domain exclusion filters (`must_exclude_post_ids`).
-2. **Layer 2 — Small-Context Retrieval Kernels (`agents/retrieval_kernel.py` & `agents/qa_memory.py`):**
-   - Applies hard Qdrant pre-filtering (zero cross-domain leakage between motorcycle, car, body, and health articles; branch directories excluded).
-   - Caps context to tight excerpts to keep small local LLMs focused.
-   - Queries an isolated **`verified_qa_memory`** collection with strict status (`verified`) and Jalali expiry filtering (`expires_jalali >= today_jalali`).
-3. **Layer 3 — Empirical 3-Zone Thresholds (`agents/calibrate_thresholds.py` & `agents/thresholds.json`):**
-   - Calibrated empirically on `intfloat/multilingual-e5-base` using all 34 real user comments, 10 uncovered insurance hard negatives, and 8 OOD queries:
-     - **Zone A (Confident Answer):** `score >= 0.8682`
-     - **Zone B (Gray Zone):** `0.8130 <= score < 0.8682` (extra caution / abstain if context is insufficient)
-     - **Zone C (Hard Abstain):** `score < 0.8130` (zero-LLM escalation with empty references)
-4. **Layer 4 — Decision Agent & Deterministic Final Rules Gate (`agents/decision_agent.py`, `agents/rules.py`):**
-   - Short-circuits sensitive cases (injury/no-crooki, private account panel) and low-evidence/OOD queries to human support (`021-4372`) with `0.0s` LLM latency.
-   - Locks CTA URLs deterministically, blocks stale 1404 rates, prevents dangling table references, and promotes only rule-verified grounded answers to `verified_qa_memory`.
+> **Disclaimer & Legal Firewall:** Independent Applied AI Lab (NHB) proof-of-concept using public web articles and synthetic test cards only. Contains zero private company data, zero personal contact information, zero external LLM API keys, and strictly excludes used-car valuation, repair pricing, and repair-shop marketplace logic.
 
-## Benchmark Results (`v0.1.0` Monolithic vs. `v0.2.0` Multi-Agent on `gemma3:4b`)
-| Metric | `v0.1.0` (Monolithic) | `v0.2.0` (Multi-Agent) |
-| --- | --- | --- |
-| Avg Latency (5 Golden Comments) | `46.0s` | **`15.4s`** (-66%) |
-| Escalation Rate (5 Golden Comments) | `4/5` (over-escalating) | **`2/5`** (exact target) |
-| Out-of-Domain (OOD) Handling | Called LLM | **`0.0s`**, `sources=[]` |
-| 10-Comment Dev Set Rule Pass Rate | — | **`10/10` (100%)**, `avg 17.5s` |
-| Verified Memory Reuse Hits (Dev Set) | — | **`3` hits** |
-| 34-Comment Full Audit Pre-Gate Escalations | — | **`5/34` (14.7%)** |
+## What's New in `v1.1.0` — Full Sodor-Yar Integration
 
-## Repository Structure
-| Path | Description |
-| --- | --- |
-| `agents/schemas.py` | Pydantic contracts (`QueryAnalysis`, `KernelResult`, `DecisionVerdict`, `MemoryRecord`) |
-| `agents/rules.py` | Hard domain filters, CTA locks, stale-1404 blacklist, and final decision gate |
-| `agents/router_agent.py` | Layer 1 query analyzer and kernel dispatcher |
-| `agents/retrieval_kernel.py` | Domain-scoped small-context Qdrant retrieval kernels |
-| `agents/qa_memory.py` | Isolated `verified_qa_memory` Qdrant collection with Jalali expiry filtering |
-| `agents/calibrate_thresholds.py` | Empirical 3-zone threshold calibrator (`agents/thresholds.json`) |
-| `agents/decision_agent.py` | Small-context generator, retry loop, safe abstain, and memory promotion |
-| `agents/eval_all_comments.py` | 34-comment Dev/Eval split benchmark (`--mode audit|dev|all`) |
-| `run_multi_agent.py` | End-to-end runner comparing `v0.2.0` against `v0.1.0` |
-| `step1_fetch.py` – `step4_build_demo.py` | Data ingestion, Qdrant indexing, `v0.1` baseline, content audit, and RTL HTML dashboard |
+* **Perception/Decision Separation:** Integrates the two-sided `sodor-yar` smart card engine into `src/bimeh_ai/sodour_yar/` using a model-agnostic local Ollama VLM (default **`gemma4:12b-it-qat`** with `OLLAMA_VLM_THINK=false` and automatic HTTP `400` fallback for non-thinking models) with JSON-schema constrained decoding for OCR and **9 deterministic Python rules** for auditable `PASS` / `FLAG_FOR_REVIEW` / `REJECT` verdicts.
+* **4-Part Structured Iranian Plate Model (`PlateParts`):** Enforces `[2 digits] [Persian letter] [3 digits] [Iran region code]` end-to-end across extraction, normalization, REST API, MCP tools, and the live color-coded visual plate widget (white personal, yellow taxi/public/agricultural, red government), rendered in authentic Persian numerals (`۰–۹`) on cards and normalized to ASCII `0–9` in API/JSON.
+* **9 Pre-Issuance Audit Rules:** Readability gate (`UNREADABLE_IMAGE` with `front_unreadable`/`back_unreadable`/`both_unreadable`), 4-part plate match (`ERR_PLATE_MISMATCH`, `UNREADABLE_PLATE`, `ERR_DECLARED_PLATE_FORMAT`), cross-side front-VIN vs. back-chassis integrity (`ERR_VIN_CHASSIS_MISMATCH`), restricted plate-letter usage check (`ERR_PLATE_USAGE_CONFLICT`), vehicle class conflict (`ERR_VEHICLE_CLASS_CONFLICT`, including `سواری-هاچ بک` and `تاکسی`), model year mismatch (`ERR_YEAR_MISMATCH`), discount years vs. vehicle age with HITL transfer exception (`ERR_DISCOUNT_EXCEEDS_AGE`, `ERR_DISCOUNT_TRANSFER_VERIFY`), 5%/yr capped at 70% schedule (`ERR_DISCOUNT_PERCENT_TABLE`), and ISO 3779 17-char VIN validation (`ERR_VIN_FORMAT`).
+* **Smart VRAM Model Swap (`src/bimeh_ai/core/ollama_utils.py`):** Cleanly unloads competing models on 6–8 GB laptop GPUs when alternating between **`qwen3.5-9b`** (article Q&A) and **`gemma4:12b-it-qat`** (Sodor-Yar two-sided vision OCR) — preventing OOM and CPU spill.
+* **Full Two-Sided Upload & Card Generator on GitHub Pages:** Visitors can upload front & back vehicle card images (JPEG/PNG/WebP, max 10 MB, with swap button), test all **8 Golden Set pairs**, generate custom two-sided smart cards (with independent front/back blur toggles and VIN/chassis mismatch preset), ask questions pinned to any article, and view live bilingual English/Persian results.
+* **11 Typed FastMCP Tools** & **Unified REST API** (`/api/v1/sodour-yar/*` plus `/v1/extract`, `/v1/audit`, `/v1/generate-card` compatibility aliases) with hardened CORS, `X-Demo-Key` auth, per-IP rate limiting, and non-blocking serial GPU queueing.
+* **Linux & Windows GPU Tunnel Launchers:** Ready-to-run `scripts/start_local_sidecar.sh`, `scripts/start_public_tunnel.sh`, and updated `.ps1` scripts.
 
-## Quick Start
+## Quick Start (Linux — RTX 5060 8 GB VRAM)
+
+### 1. Local Ollama Models (GPU)
+Ensure Ollama is running on `http://127.0.0.1:11434` with both models pulled:
 ```bash
-python -m venv venv
-source venv/Scripts/activate   # Windows Git Bash
-pip install -r requirements.txt
-
-# 1. Build local Qdrant index (if qdrant_db/ does not exist)
-python step2_index_qdrant.py
-
-# 2. Calibrate 3-zone retrieval thresholds
-python -m agents.calibrate_thresholds
-
-# 3. Run v0.2.0 Multi-Agent pipeline (requires Ollama running)
-export OLLAMA_MODEL=gemma3:4b        # or gemma3:12b / qwen3.5:9b on RTX 5060 Ti
-python run_multi_agent.py
-
-# 4. Run 34-comment benchmark (--mode audit | dev | all)
-python -m agents.eval_all_comments --mode dev
-
-# 5. Rebuild standalone offline RTL dashboard
-python step4_build_demo.py
+ollama pull qwen3.5-9b           # Article Q&A & Multi-Agent RAG (~5.3 GB VRAM)
+ollama pull gemma4:12b-it-qat    # Sodor-Yar Two-Sided Card OCR (~6.7 GB VRAM, default)
 ```
 
-## Git Flow
-- `main`: tagged releases (`v0.1.0`, `v0.2.0`)
-- `develop`: integration branch
-- `feature/*` and `release/*`: merged via `--no-ff` following Conventional Commits
+### 2. Python Environment & Tests
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install -e ".[dev]"
+pytest -v
+ruff check src tests
+```
+
+### 3. Start Local Sidecar & Test Live GPU Benchmark
+```bash
+# Local API (http://127.0.0.1:8000)
+./scripts/start_local_sidecar.sh
+
+# Run live 8-case two-sided Sodor-Yar Golden Set GPU benchmark
+python scripts/benchmark_sodour_yar_v2.py
+
+# Run MCP stdio server (11 typed bimeh.* tools)
+python -m bimeh_ai.mcp_server.server
+```
+
+### 4. Share This Laptop's GPU Live With GitHub Pages (HTTPS Tunnel)
+GitHub Pages hosts the static frontend (`docs/`), while this laptop's GPU executes the live models through a hardened Cloudflare HTTPS Quick Tunnel (strict CORS for `https://shahriyarmoqimi.github.io`, serial GPU queue, per-IP rate limit, optional `X-Demo-Key` passcode, graceful offline fallback):
+
+```bash
+# Optional one-time install of cloudflared (no sudo required):
+mkdir -p ~/.local/bin
+curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o ~/.local/bin/cloudflared
+chmod +x ~/.local/bin/cloudflared
+
+# Start sidecar + HTTPS tunnel and print the auto-connecting GitHub Pages link:
+./scripts/start_public_tunnel.sh --demo-key "choose-a-code"
+```
+
+Open the printed `https://shahriyarmoqimi.github.io/Agentic-Insurance-Assistant/?api=...&key=...` URL from any laptop or phone to upload vehicle cards for Sodor-Yar and ask questions about the articles directly on this laptop's GPU. When the tunnel is closed, GitHub Pages seamlessly falls back to its live browser-native engine.
+
+*(Windows users can run `.\scripts\start_public_tunnel.ps1 -DemoKey "choose-a-code"`.)*
+
+### 5. Export Snapshot & Build GitHub Pages Frontend (`docs/`)
+```bash
+python scripts/export_snapshot.py
+cd frontend
+npm ci
+npm run build
+```
+
+See [integrations/dotnet/INTEGRATION_ONE_PAGER.md](integrations/dotnet/INTEGRATION_ONE_PAGER.md) for the `< 2 person-day` ASP.NET Core integration guide and `integrations/dotnet/BimehAiSidecarClient.cs` for typed C# methods including `AuditVehicleCardImageAsync`.
+
+## Key REST Endpoints
+
+| Endpoint | Method | Purpose |
+| :--- | :---: | :--- |
+| `/api/v1/health` | `GET` | Health, dynamic Ollama model discovery, vision readiness, GPU queue status |
+| `/api/v1/articles` | `GET` | List substantive articles for targeted Q&A |
+| `/api/v1/ask` | `POST` | Stateful LangGraph article Q&A (`use_llm`, optional `article_title`, `model`) |
+| `/api/v1/sodour-yar/health` | `GET` | Sodor-Yar VLM readiness and Jalali reference year |
+| `/api/v1/sodour-yar/golden-cases` | `GET` | 8 two-sided synthetic golden benchmark cases metadata |
+| `/api/v1/sodour-yar/generate-card` (`/v1/generate-card`) | `POST` | Render synthetic front + back Iranian smart card JPEGs (`CardGenerateResponse`) |
+| `/api/v1/sodour-yar/extract` (`/v1/extract`) | `POST` | Upload `front_image` + `back_image` -> normalized 4-part plate & 13-field profile |
+| `/api/v1/sodour-yar/audit` (`/v1/audit`) | `POST` | Upload `front_image` + `back_image` + applicant form -> verdict & bilingual discrepancies |
+| `/api/v1/sodour-yar/evaluate-fields` | `POST` | Zero-GPU deterministic 9-rule re-evaluation of edited fields |
+| `/api/v1/audit/corpus`, `/api/v1/audit/draft`, `/api/v1/geo/llms.txt` | `GET/POST` | Zero-hardcode Fact-Graph GEO auditor |
+| `/api/v1/tools/penalty`, `/api/v1/tools/installment` | `POST` | Exact Toman delay-penalty & installment calculators |
 
 ## License
-Distributed under the MIT License. See `LICENSE` for details.
+MIT License — see `LICENSE`.

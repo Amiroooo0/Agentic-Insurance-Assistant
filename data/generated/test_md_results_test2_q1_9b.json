@@ -1,0 +1,92 @@
+{
+  "tag": "test2_q1_9b",
+  "timestamp": "2026-12-21T10:25:18",
+  "embed_model": "intfloat/multilingual-e5-small",
+  "has_dense_vectors": true,
+  "models": {
+    "qwen3.5-9b-q4_k_m": {
+      "total_cases": 1,
+      "passed": 0,
+      "avg_score": 78.0,
+      "avg_recall": 1.0,
+      "avg_top_dense": 0.912,
+      "avg_latency_s": 42.92,
+      "memory_poison_count": 0,
+      "hijacked_count": 0,
+      "critic_pass_count": 1,
+      "cases": [
+        {
+          "id": "Q1",
+          "title": "Cross-Article Penalty, Theft Exemption & Short-Term Amnesty",
+          "score": 78.0,
+          "passed": false,
+          "action": "answer",
+          "critic_passed": true,
+          "critic_issues": [],
+          "memory_proposed_id": null,
+          "top_dense": 0.912,
+          "top_bm25": 66.312,
+          "retrieved_pids": [
+            579,
+            3955,
+            43128,
+            44374
+          ],
+          "target_pids": [
+            579,
+            3955,
+            44374
+          ],
+          "recalled_pids": [
+            579,
+            3955,
+            44374
+          ],
+          "target_recall": 1.0,
+          "tools_called": [
+            "calc_delay_penalty",
+            "verify_amnesty_window"
+          ],
+          "tool_checks_ok": [
+            "tool:calc_delay_penalty",
+            "tool:verify_amnesty_window",
+            "billable_days==310",
+            "amnesty_eligible==False"
+          ],
+          "tool_checks_fail": [],
+          "fact_hits": "3/5",
+          "missed_groups": [
+            [
+              "یک ساله",
+              "یکساله",
+              "کوتاه مدت"
+            ],
+            [
+              "نمی‌پرد",
+              "از بین نمی‌رود",
+              "محفوظ",
+              "حفظ"
+            ]
+          ],
+          "forbidden_hits": [],
+          "latency_s": 42.92,
+          "attempts": 1,
+          "domain_scope": "car_thirdparty",
+          "json_ld_valid": true,
+          "hygiene_leaks": [],
+          "answer_len": 544,
+          "answer_fa": "- **مبلغ جریمه دیرکرد:** با توجه به اینکه خودروی شما (پراید) در دسته «پیکان، پراید و سپند» قرار دارد، نرخ جریمه روزانه طبق آخرین داده‌های محاسباتی برای سال ۱۴۰۵ برابر با **۲۴٬۵۹۵ تومان** است. از مجموع ۴۰۰ روز تاخیر، طبق قانون ۹۰ روز اول معافیت دارد (به دلیل سرقت و گواهی کلانتری)، بنابراین ۳۱۰ روز باقی‌مانده مشمول جریمه می‌شود که مبلغ نهایی آن **۷٬۶۲۴٬۴۵۰ تومان** خواهد بود. توجه داشته باشید که در منابع قدیمی‌تر یا برخی گزارش‌ها نرخ متفاوتی (۱۸٬۳۵۵ تومان) ذکر شده است، اما محاسبات دقیق برای سال ۱۴۰۵ نشان می‌دهد نرخ صحیح **۲۴٬۵۹۵ تومان** است.",
+          "faq_question_fa": "محاسبه جریمه دیرکرد و تأثیر آن بر تخفیف عدم خسارت برای خودروی پراید با ۴۰۰ روز تاخیر؟",
+          "json_ld_text": "برای خودروی پراید با ۴۰۰ روز تاخیر، پس از کسر ۹۰ روز معافیت قانونی سرقت، جریمه دیرکرد نهایی مبلغ ۷٬۶۲۴٬۴۵۰ تومان است و خرید بیمه‌نامه کوتاه‌مدت (۶ ماهه) باعث از بین رفتن تخفیف عدم خسارت شما نمی‌شود. (آخرین بروزرسانی مرجع: 1405/09/14)\nلینک مرتبط: https://bimeh.com/installment/thirdparty",
+          "sources": [
+            44374,
+            3955
+          ],
+          "reference_iso": "2026-12-13",
+          "reference_jalali": "1405/09/22",
+          "effective_date_note_fa": "تاریخ مرجع پاسخ: ۲۲ آذر ۱۴۰۵ | جدیدترین بروزرسانی منابع: ۲۹ آذر ۱۴۰۵"
+        }
+      ]
+    }
+  }
+}
