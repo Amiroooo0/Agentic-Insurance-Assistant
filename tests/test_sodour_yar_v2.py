@@ -341,13 +341,13 @@ def test_sodour_yar_v2_api_endpoints_and_aliases(monkeypatch):
         pre = client.options(
             "/api/v1/sodour-yar/audit",
             headers={
-                "Origin": "https://shahriyarmoqimi.github.io",
+                "Origin": "https://amiroooo0.github.io",
                 "Access-Control-Request-Method": "POST",
                 "Access-Control-Request-Private-Network": "true",
             },
         )
         assert pre.status_code == 204
-        assert pre.headers.get("access-control-allow-origin") == "https://shahriyarmoqimi.github.io"
+        assert pre.headers.get("access-control-allow-origin") == "https://amiroooo0.github.io"
         assert pre.headers.get("access-control-allow-private-network") == "true"
 
 

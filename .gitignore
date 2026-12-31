@@ -23,6 +23,22 @@ data/memory_store.sqlite
 # Frontend build intermediates
 frontend/node_modules/
 frontend/dist/
+*.tsbuildinfo
+
+# Evaluation checkpoints, backups & transient reports
+*.bak.json
+tests/*_checkpoint*.json
+tests/eval_*_report.json
+tests/eval_*_report.html
+data/generated/bench_*
+data/generated/benchmark_*
+data/generated/test_md_results_after_*
+data/generated/test_md_results_test2_*
+data/generated/test_md_results_rtx5060.json
+data/generated/comprehensive_bench_baseline.json
+data/generated/comprehensive_bench_upgraded.json
+data/generated/comprehensive_bench_post_testmd.json
+data/generated/comprehensive_bench_rtx5060.json
 
 # .NET build intermediates
 integrations/dotnet/**/bin/

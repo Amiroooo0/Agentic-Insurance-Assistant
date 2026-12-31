@@ -91,8 +91,9 @@ def main() -> None:
     llms_txt = (gen_dir / "llms.txt").read_text(encoding="utf-8") if (gen_dir / "llms.txt").exists() else generate_llms_txt(articles)
 
     # Historical baselines for honest v0.1 -> v0.2.1 -> v1.0 comparison
-    v1_raw = _load_json(Path("demo_seo_results.json"), [])
-    v2_raw = _load_json(Path("demo_multi_agent_results.json"), [])
+    baselines_dir = settings.data_dir / "baselines"
+    v1_raw = _load_json(baselines_dir / "demo_seo_results.json", [])
+    v2_raw = _load_json(baselines_dir / "demo_multi_agent_results.json", [])
     v1_summary = {
         "version": "v0.1.0",
         "label_fa": "تک‌مدلی (Monolithic RAG)",

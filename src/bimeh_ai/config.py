@@ -67,7 +67,7 @@ class Settings(BaseSettings):
     allowed_origins: str = Field(
         default=(
             "http://localhost:5173,http://127.0.0.1:5173,"
-            "https://shahriyarmoqimi.github.io,https://kia8506.github.io,"
+            "https://amiroooo0.github.io,"
             "https://agentic-insurance-assistant.onrender.com"
         )
     )

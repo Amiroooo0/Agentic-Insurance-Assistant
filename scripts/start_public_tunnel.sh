@@ -20,7 +20,7 @@ RATE_LIMIT=6
 PORT=8000
 PROVIDER="auto"
 PROTOCOL="http2"
-GITHUB_PAGES_URL="https://shahriyarmoqimi.github.io/Agentic-Insurance-Assistant/"
+GITHUB_PAGES_URL="https://amiroooo0.github.io/Agentic-Insurance-Assistant/"
 UPDATE_CONFIG=false
 
 while [[ $# -gt 0 ]]; do

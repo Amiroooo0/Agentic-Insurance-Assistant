@@ -69,13 +69,13 @@ def test_public_tunnel_cors_auth_ratelimit_and_guards(monkeypatch):
         ok_pre = client.options(
             "/api/v1/ask",
             headers={
-                "Origin": "https://kia8506.github.io",
+                "Origin": "https://amiroooo0.github.io",
                 "Access-Control-Request-Method": "POST",
                 "Access-Control-Request-Private-Network": "true",
             },
         )
         assert ok_pre.status_code == 204
-        assert ok_pre.headers.get("access-control-allow-origin") == "https://kia8506.github.io"
+        assert ok_pre.headers.get("access-control-allow-origin") == "https://amiroooo0.github.io"
         assert ok_pre.headers.get("access-control-allow-private-network") == "true"
 
         bad_pre = client.options(
@@ -141,8 +141,8 @@ def test_render_origin_cors_and_trailing_slash_normalization():
     from bimeh_ai.config import Settings
 
     render_origin = "https://agentic-insurance-assistant.onrender.com"
-    normalized = Settings(allowed_origins=f" {render_origin}/ , https://kia8506.github.io/ ").cors_origin_list()
-    assert normalized == [render_origin, "https://kia8506.github.io"]
+    normalized = Settings(allowed_origins=f" {render_origin}/ , https://amiroooo0.github.io/ ").cors_origin_list()
+    assert normalized == [render_origin, "https://amiroooo0.github.io"]
 
     with TestClient(app) as client:
         pre = client.options(

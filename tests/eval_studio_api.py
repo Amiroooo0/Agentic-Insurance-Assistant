@@ -52,7 +52,7 @@ def check_health(base_url: str, demo_key: str, timeout: int = 20) -> dict:
 
 
 def normalize_studio_response(raw: Any) -> dict:
-    """Maps exact /api/v1/ask response from shahriyarmoqimi/kia8506 Agentic Insurance Studio."""
+    """Maps exact /api/v1/ask response from Amiroooo0/Agentic-Insurance-Assistant Studio."""
     if not isinstance(raw, dict):
         return {
             "answer_fa": str(raw or ""),
